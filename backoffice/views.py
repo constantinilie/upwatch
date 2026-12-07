@@ -26,6 +26,8 @@ from credits.services import CreditService
 
 from .forms import CreditPackForm, FeatureForm, MonitorForm, PlanForm, SubscriptionForm
 
+PAGE_SIZE = 25
+
 
 def _post_data(request):
     """Form data on POST only (an empty POST must still be validated, not treated as a GET)."""
@@ -35,6 +37,11 @@ def _post_data(request):
 def _status_filters(choices, counts):
     """The filter pills above lists: (value, label, count)."""
     return [("", "Toate", sum(counts.values()))] + [(value, label, counts.get(value, 0)) for value, label in choices]
+
+
+def _page(request, items):
+    """One page of a list (PAGE_SIZE rows), from the ?page= parameter."""
+    return Paginator(items, PAGE_SIZE).get_page(request.GET.get("page"))
 
 
 def _or_404(obj, message):
@@ -271,8 +278,10 @@ def client_list(request, account_service: AccountService = Provide[Container.acc
     """Index: clients, with the current plan and monitor count; search and an active / inactive filter."""
     search = request.GET.get("q", "")
     status = request.GET.get("status", "")
+    page = _page(request, account_service.client_list(search, status))
     context = {
-        "clients": account_service.client_list(search, status),
+        "clients": page,
+        "page": page,
         "search": search,
         "current_status": status if status in account_service.STATUS_FILTERS else "",
     }
@@ -330,8 +339,10 @@ def invoice_list(request, billing_service: BillingService = Provide[Container.bi
     if status not in Invoice.Status.values:
         status = ""
     search = request.GET.get("q", "")
+    page = _page(request, billing_service.invoice_list(status or None, search))
     context = {
-        "invoices": billing_service.invoice_list(status or None, search),
+        "invoices": page,
+        "page": page,
         "filters": _status_filters(Invoice.Status.choices, billing_service.invoice_status_counts()),
         "current_status": status,
         "search": search,
@@ -383,8 +394,10 @@ def monitor_list(request, monitor_service: MonitorService = Provide[Container.mo
     if status not in Monitor.Status.values:
         status = ""
     search = request.GET.get("q", "")
+    page = _page(request, monitor_service.monitor_list(status or None, search))
     context = {
-        "monitors": monitor_service.monitor_list(status or None, search),
+        "monitors": page,
+        "page": page,
         "filters": _status_filters(Monitor.Status.choices, monitor_service.monitor_status_counts()),
         "current_status": status,
         "search": search,
@@ -553,13 +566,13 @@ def status_page_delete(
 @require_GET
 @inject
 def audit_list(request, audit_service: AuditService = Provide[Container.audit_service]):
-    """Index: the audit log, with an action filter and search by email, 50 entries per page."""
+    """Index: the audit log, with an action filter and search by email, paginated."""
     action = request.GET.get("action", "")
     search = request.GET.get("q", "")
     actions = audit_service.action_list()
     if action not in actions:
         action = ""
-    page = Paginator(audit_service.entry_list(action, search), 50).get_page(request.GET.get("page"))
+    page = _page(request, audit_service.entry_list(action, search))
     context = {"page": page, "actions": actions, "current_action": action, "search": search}
     return render(request, "backoffice/audit_list.html", context)
 
