@@ -33,6 +33,7 @@ class Plan(models.Model):
     price_yearly = models.DecimalField(max_digits=8, decimal_places=2, default=0)
     currency = models.CharField(max_length=3, default="EUR")
 
+    monthly_credits = models.PositiveIntegerField(default=0)  # added to the client's balance every month
     max_monitors = models.PositiveIntegerField()
     min_check_interval_sec = models.PositiveIntegerField()
     max_status_pages = models.PositiveIntegerField()
@@ -114,7 +115,7 @@ class Subscription(models.Model):
 
 
 class Invoice(models.Model):
-    """A simulated invoice, issued on upgrade or renewal."""
+    """A simulated invoice: for a paid plan (subscription) or for a credit pack (credit_pack)."""
 
     class Status(models.TextChoices):
         PENDING = "pending", "În așteptare"
@@ -122,14 +123,19 @@ class Invoice(models.Model):
         FAILED = "failed", "Eșuată"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="invoices")
-    subscription = models.ForeignKey(Subscription, on_delete=models.PROTECT, related_name="invoices")
+    subscription = models.ForeignKey(
+        Subscription, on_delete=models.PROTECT, null=True, blank=True, related_name="invoices"
+    )
+    credit_pack = models.ForeignKey(
+        "credits.CreditPack", on_delete=models.PROTECT, null=True, blank=True, related_name="invoices"
+    )
     number = models.CharField(max_length=20, unique=True)  # e.g. INV-2026-000123
     amount = models.DecimalField(max_digits=8, decimal_places=2)
     currency = models.CharField(max_length=3, default="EUR")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
-    billing_cycle = models.CharField(max_length=10, choices=BillingCycle.choices)
-    period_start = models.DateTimeField()
-    period_end = models.DateTimeField()
+    billing_cycle = models.CharField(max_length=10, choices=BillingCycle.choices, blank=True)  # empty for a pack
+    period_start = models.DateTimeField(null=True, blank=True)
+    period_end = models.DateTimeField(null=True, blank=True)
     card_last4 = models.CharField(max_length=4, blank=True)  # simulated, e.g. 4242
     issued_at = models.DateTimeField(default=timezone.now)
     paid_at = models.DateTimeField(null=True, blank=True)
@@ -138,7 +144,16 @@ class Invoice(models.Model):
         ordering = ["-issued_at"]
         constraints = [
             models.CheckConstraint(condition=Q(amount__gte=0), name="invoice_amount_gte_0"),
-            models.CheckConstraint(condition=Q(period_end__gt=F("period_start")), name="invoice_period_end_after_start"),
+            models.CheckConstraint(
+                condition=Q(period_end__isnull=True) | Q(period_end__gt=F("period_start")),
+                name="invoice_period_end_after_start",
+            ),
+            # an invoice pays for exactly one thing: a subscription or a credit pack
+            models.CheckConstraint(
+                condition=Q(subscription__isnull=False, credit_pack__isnull=True)
+                | Q(subscription__isnull=True, credit_pack__isnull=False),
+                name="invoice_subscription_or_credit_pack",
+            ),
         ]
 
     def __str__(self):

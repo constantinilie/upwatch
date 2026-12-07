@@ -48,11 +48,17 @@ class BillingRepository:
             plan.features.set(features)
         return plan
 
+    def plan_has_feature(self, plan, code):
+        return plan.features.filter(code=code).exists()
+
     def get_active_plan_by_code(self, code):
         return Plan.objects.filter(code=code, is_active=True).first()
 
     def get_active_plans(self):
-        return Plan.objects.filter(is_active=True).order_by("sort_order", "name")
+        return Plan.objects.filter(is_active=True).prefetch_related("features").order_by("sort_order", "name")
+
+    def get_active_plan_by_id(self, pk):
+        return Plan.objects.filter(pk=pk, is_active=True).first()
 
     # ---------------------------------------------------------------- Feature
 
@@ -117,7 +123,7 @@ class BillingRepository:
 
     def get_all_invoices(self, status=None, search=None):
         """Invoices, with the client and the subscription plan (select_related on the FKs)."""
-        invoices = Invoice.objects.select_related("user", "subscription__plan").order_by("-issued_at")
+        invoices = Invoice.objects.select_related("user", "subscription__plan", "credit_pack").order_by("-issued_at")
         if status:
             invoices = invoices.filter(status=status)
         if search:
@@ -125,7 +131,14 @@ class BillingRepository:
         return invoices
 
     def get_invoice_by_id(self, pk):
-        return Invoice.objects.select_related("user", "subscription__plan").filter(pk=pk).first()
+        return Invoice.objects.select_related("user", "subscription__plan", "credit_pack").filter(pk=pk).first()
+
+    def add_invoice(self, **fields):
+        """Issues an invoice numbered INV-<year>-<6-digit sequence>, continuing the year's last number."""
+        year = fields["issued_at"].year
+        last = Invoice.objects.filter(number__startswith=f"INV-{year}-").order_by("-number").first()
+        sequence = int(last.number.rsplit("-", 1)[1]) + 1 if last else 1
+        return Invoice.objects.create(number=f"INV-{year}-{sequence:06d}", **fields)
 
     def get_invoices_for_user(self, user):
         return Invoice.objects.filter(user=user).order_by("-issued_at")

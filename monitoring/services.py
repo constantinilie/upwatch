@@ -2,9 +2,21 @@
 
 The application rules live here (e.g. pausing a monitor, the monitor limits of the client's plan).
 """
+import logging
+from itertools import groupby
+
 from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.utils import timezone
+
+from credits.services import CreditService
 
 from .models import Incident, Monitor
+
+logger = logging.getLogger(__name__)
+
+# Monitor types that only some plans include (Feature.code that unlocks each one).
+FEATURE_FOR_TYPE = {Monitor.Type.KEYWORD: "keyword_monitoring", Monitor.Type.SSL: "ssl_monitoring"}
 
 
 class MonitorService:
@@ -56,12 +68,23 @@ class MonitorService:
                 {"interval_sec": f"Planul {plan.name} permite un interval de minim {minimum} de secunde."}
             )
 
+    def _check_feature(self, plan, monitor_type):
+        """Rule: Keyword / SSL monitors need the plan feature that unlocks them."""
+        feature = FEATURE_FOR_TYPE.get(monitor_type)
+        if feature and not self.billing_service.plan_has_feature(plan, feature):
+            label = Monitor.Type(monitor_type).label
+            raise ValidationError(
+                {"monitor_type": f"Planul {plan.name} nu include monitoare de tip {label}. Alege un plan superior."}
+            )
+
     def monitor_create_for_user(self, user, data):
         """Create from the client API: the owner is the client and the limits come from their plan.
 
-        Rules: an active subscription, at most plan.max_monitors monitors, interval >= plan.min_check_interval_sec.
+        Rules: an active subscription, at most plan.max_monitors monitors, interval >= plan.min_check_interval_sec,
+        and the monitor type must be included in the plan (features).
         """
         plan = self._active_plan(user)
+        self._check_feature(plan, data.get("monitor_type", Monitor.Type.HTTP))
         if self.repository.count_by_user(user) >= plan.max_monitors:
             raise ValidationError(
                 f"Ai atins limita de {plan.max_monitors} monitoare a planului {plan.name}. Alege un plan superior."
@@ -70,8 +93,9 @@ class MonitorService:
         return self.repository.add({**data, "user": user})
 
     def monitor_update_for_user(self, monitor, data):
-        """Update from the client API: the same interval rules as on create."""
+        """Update from the client API: the same interval and feature rules as on create."""
         plan = self._active_plan(monitor.user)
+        self._check_feature(plan, data.get("monitor_type", monitor.monitor_type))
         self._check_interval(plan, data.get("interval_sec", monitor.interval_sec))
         return self.repository.update(monitor, data)
 
@@ -92,6 +116,14 @@ class MonitorService:
         if monitor.is_deleted:
             raise ValidationError(f"Monitorul „{monitor.name}” este deja șters.")
         return self.repository.soft_delete(monitor)
+
+    def estimated_monthly_credits(self, user):
+        """What the client's active monitors cost in a month at their current intervals."""
+        return sum(
+            CreditService.estimated_monthly_cost(monitor.monitor_type, monitor.interval_sec)
+            for monitor in self.repository.get_by_user(user)
+            if monitor.is_active
+        )
 
     def monitor_status_counts(self):
         return self.repository.count_monitors_by_status()
@@ -117,3 +149,70 @@ class MonitorService:
 
     def ongoing_incident_count(self):
         return self.repository.count_ongoing_incidents()
+
+
+class CheckService:
+    """The check engine: runs every monitor that is due and pays for the checks with credits.
+
+    For each client: add the plan's monthly credits if this month's grant is missing, then run as many
+    due checks as the balance can pay for (the rest wait until credits arrive), save each result,
+    open an incident on up→down, close it on down→up, and record the credits spent.
+    """
+
+    def __init__(self, repository, checker, billing_service, credit_service):
+        self.repository = repository
+        self.checker = checker
+        self.billing_service = billing_service
+        self.credit_service = credit_service
+
+    def run_due_checks(self):
+        """One run over all due monitors. Returns {"checked": n, "skipped_no_credits": n, "skipped_no_plan": n}."""
+        summary = {"checked": 0, "skipped_no_credits": 0, "skipped_no_plan": 0}
+        due = self.repository.get_due_monitors(timezone.now())
+        for user, monitors in groupby(due, key=lambda monitor: monitor.user):
+            monitors = list(monitors)
+            subscription = self.billing_service.active_subscription_for_user(user)
+            if subscription is None:
+                summary["skipped_no_plan"] += len(monitors)
+                continue
+            checked, skipped = self._run_for_client(user, subscription.plan, monitors)
+            summary["checked"] += checked
+            summary["skipped_no_credits"] += skipped
+        logger.info("Check run: %s", summary)
+        return summary
+
+    @transaction.atomic
+    def _run_for_client(self, user, plan, monitors):
+        self.credit_service.grant_plan_credits(user, plan)  # no-op if this month's credits were already added
+        balance = self.credit_service.balance(user)
+        affordable, spent = [], 0
+        for monitor in monitors:
+            cost = self.credit_service.check_cost(monitor.monitor_type)
+            if spent + cost <= balance:
+                affordable.append(monitor)
+                spent += cost
+        skipped = len(monitors) - len(affordable)
+        if skipped:
+            logger.warning("%s: no credits left, %d checks skipped", user.email, skipped)
+
+        for monitor in affordable:
+            self._check(monitor)
+        if affordable:
+            self.credit_service.spend_for_checks(user, spent, len(affordable))
+        return len(affordable), skipped
+
+    def _check(self, monitor):
+        outcome = self.checker.check(monitor)
+        now = timezone.now()
+        self.repository.add_check_result(monitor, now, outcome)
+
+        new_status = Monitor.Status.UP if outcome.is_up else Monitor.Status.DOWN
+        incident = self.repository.get_ongoing_incident(monitor)
+        if not outcome.is_up and incident is None:
+            self.repository.open_incident(monitor, now, outcome.error_message)
+            logger.warning("Monitor %s (%s) is DOWN: %s", monitor.pk, monitor.url, outcome.error_message)
+        elif outcome.is_up and incident is not None:
+            self.repository.resolve_incident(incident, now)
+            logger.info("Monitor %s (%s) is UP again", monitor.pk, monitor.url)
+        self.repository.save_check_state(monitor, new_status, now, status_changed=new_status != monitor.status)
+

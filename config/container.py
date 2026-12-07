@@ -16,26 +16,39 @@ from audit.repository import AuditRepository
 from audit.services import AuditService
 from billing.repository import BillingRepository
 from billing.services import BillingService
+from credits.repository import CreditRepository
+from credits.services import CreditService
 from monitoring.repository import MonitorRepository
-from monitoring.services import MonitorService
+from monitoring.checker import HttpChecker
+from monitoring.services import CheckService, MonitorService
 from statuspages.repository import StatusPageRepository
 from statuspages.services import StatusPageService
 
 
 class Container(containers.DeclarativeContainer):
     # The modules whose @inject functions receive dependencies (like RegisterApiControllers).
-    wiring_config = containers.WiringConfiguration(packages=["api", "backoffice"])
+    wiring_config = containers.WiringConfiguration(packages=["api", "backoffice", "monitoring.management"])
 
     # Data access layer
     account_repository = providers.Singleton(AccountRepository)
     audit_repository = providers.Singleton(AuditRepository)
     billing_repository = providers.Singleton(BillingRepository)
+    credit_repository = providers.Singleton(CreditRepository)
     monitor_repository = providers.Singleton(MonitorRepository)
     status_page_repository = providers.Singleton(StatusPageRepository)
+    http_checker = providers.Singleton(HttpChecker)
 
     # Business layer
-    billing_service = providers.Factory(BillingService, repository=billing_repository)
+    credit_service = providers.Factory(CreditService, repository=credit_repository)
+    billing_service = providers.Factory(BillingService, repository=billing_repository, credit_service=credit_service)
     account_service = providers.Factory(AccountService, repository=account_repository, billing_service=billing_service)
     audit_service = providers.Factory(AuditService, repository=audit_repository)
     monitor_service = providers.Factory(MonitorService, repository=monitor_repository, billing_service=billing_service)
     status_page_service = providers.Factory(StatusPageService, repository=status_page_repository)
+    check_service = providers.Factory(
+        CheckService,
+        repository=monitor_repository,
+        checker=http_checker,
+        billing_service=billing_service,
+        credit_service=credit_service,
+    )
