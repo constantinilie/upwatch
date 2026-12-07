@@ -19,6 +19,11 @@ export function createMonitor(input: MonitorInput) {
   return api.post<Monitor>('/monitors/', input)
 }
 
+/** Updates a monitor; the same plan rules as on create (400 with field errors, 404 if not the client's). */
+export function updateMonitor(id: number, input: MonitorInput) {
+  return api.put<Monitor>(`/monitors/${id}/`, input)
+}
+
 /** Deletes a monitor (soft delete on the server: its incident history is kept); 204 without body. */
 export function deleteMonitor(id: number) {
   return api.delete(`/monitors/${id}/`)

@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createMonitor, deleteMonitor, fetchMonitor, fetchMonitors } from './api'
-import type { MonitorFilters } from './types'
+import { createMonitor, deleteMonitor, fetchMonitor, fetchMonitors, updateMonitor } from './api'
+import type { MonitorFilters, MonitorInput } from './types'
 
 /** Cache keys for monitors, defined once and reused for invalidation. */
 export const monitorKeys = {
@@ -30,6 +30,15 @@ export function useCreateMonitor() {
   return useMutation({
     mutationFn: createMonitor,
     // Lists and counters change after a create, so every monitor query is refetched.
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: monitorKeys.all }),
+  })
+}
+
+export function useUpdateMonitor(id: number) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: MonitorInput) => updateMonitor(id, input),
+    // The detail and every list that may show this monitor are refetched.
     onSuccess: () => queryClient.invalidateQueries({ queryKey: monitorKeys.all }),
   })
 }

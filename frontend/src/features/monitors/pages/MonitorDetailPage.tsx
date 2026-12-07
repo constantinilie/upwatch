@@ -9,18 +9,17 @@ import { PageHeader } from '@/shared/components/PageHeader'
 import { Spinner } from '@/shared/components/Spinner'
 import { paths } from '@/shared/config/paths'
 import { formatDateTime } from '@/shared/lib/formatDate'
+import { MonitorLoadError } from '../components/MonitorLoadError'
 import { MonitorStatusBadge } from '../components/MonitorStatusBadge'
-import { MONITOR_TYPE_LABELS } from '../constants'
+import { MONITOR_NOT_FOUND_MESSAGE, MONITOR_TYPE_LABELS, parseMonitorId } from '../constants'
 import { useDeleteMonitor, useMonitor } from '../queries'
 import styles from './MonitorDetailPage.module.css'
 
-const NOT_FOUND_MESSAGE = 'Monitorul nu există sau nu îți aparține.'
-
 export function MonitorDetailPage() {
-  const id = Number(useParams().id)
+  const id = parseMonitorId(useParams().id)
 
   // A malformed id (e.g. /monitors/abc) is answered here, without asking the API.
-  if (!Number.isInteger(id) || id <= 0) return <MonitorLoadError message={NOT_FOUND_MESSAGE} />
+  if (id === undefined) return <MonitorLoadError message={MONITOR_NOT_FOUND_MESSAGE} />
   return <MonitorDetails id={id} />
 }
 
@@ -40,7 +39,9 @@ function MonitorDetails({ id }: { id: number }) {
   if (isPending) return <Spinner />
   if (isError) {
     const notFound = error instanceof ApiError && error.status === 404
-    return <MonitorLoadError message={notFound ? NOT_FOUND_MESSAGE : getErrorMessage(error)} />
+    return (
+      <MonitorLoadError message={notFound ? MONITOR_NOT_FOUND_MESSAGE : getErrorMessage(error)} />
+    )
   }
 
   return (
@@ -50,6 +51,7 @@ function MonitorDetails({ id }: { id: number }) {
         description={monitor.url}
         actions={
           <>
+            <LinkButton to={paths.editMonitor(monitor.id)}>Editează</LinkButton>
             <Button
               variant="danger"
               isLoading={deleteMonitor.isPending}
@@ -72,6 +74,8 @@ function MonitorDetails({ id }: { id: number }) {
           </dd>
           <dt>Tip</dt>
           <dd>{MONITOR_TYPE_LABELS[monitor.type]}</dd>
+          <dt>Interval verificare</dt>
+          <dd>{monitor.interval_sec} secunde</dd>
           <dt>Pe pauză</dt>
           <dd>{monitor.is_paused ? 'Da' : 'Nu'}</dd>
           <dt>Ultima verificare</dt>
@@ -80,19 +84,6 @@ function MonitorDetails({ id }: { id: number }) {
           <dd>{monitor.incident_count}</dd>
         </dl>
       </Card>
-    </>
-  )
-}
-
-function MonitorLoadError({ message }: { message: string }) {
-  return (
-    <>
-      <Alert>{message}</Alert>
-      <p>
-        <LinkButton to={paths.monitors} variant="secondary">
-          Înapoi la monitoare
-        </LinkButton>
-      </p>
     </>
   )
 }

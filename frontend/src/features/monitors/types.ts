@@ -8,6 +8,9 @@ export interface MonitorSummary {
   name: string
   url: string
   type: MonitorType
+  keyword: string
+  http_method: HttpMethod
+  interval_sec: number
   status: MonitorStatus
   is_paused: boolean
   last_checked_at: string | null

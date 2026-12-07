@@ -1,6 +1,11 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import { LoginPage, RegisterPage, RequireAuth } from '@/features/auth'
-import { MonitorCreatePage, MonitorDetailPage, MonitorListPage } from '@/features/monitors'
+import {
+  MonitorCreatePage,
+  MonitorDetailPage,
+  MonitorEditPage,
+  MonitorListPage,
+} from '@/features/monitors'
 import { paths, routePatterns } from '@/shared/config/paths'
 import { AppLayout } from './AppLayout'
 import { NotFoundPage } from './NotFoundPage'
@@ -21,6 +26,7 @@ export const router = createBrowserRouter([
           { path: paths.monitors, element: <MonitorListPage /> },
           { path: paths.newMonitor, element: <MonitorCreatePage /> },
           { path: routePatterns.monitor, element: <MonitorDetailPage /> },
+          { path: routePatterns.editMonitor, element: <MonitorEditPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
