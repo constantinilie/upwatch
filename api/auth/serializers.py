@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from rest_framework import exceptions, serializers
-from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
+from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
 
 
 class ClientTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -18,6 +18,18 @@ class ClientTokenObtainPairSerializer(TokenObtainPairSerializer):
                 "Conturile de staff nu au acces la API. Folosește back office-ul.", code="staff_not_allowed"
             )
         return data
+
+
+class ClientTokenRefreshSerializer(TokenRefreshSerializer):
+    """Refresh → new access token; a token whose user was deleted gives 401, not a 500."""
+
+    def validate(self, attrs):
+        try:
+            return super().validate(attrs)
+        except get_user_model().DoesNotExist:  # simplejwt 5.5 uses objects.get() without handling it
+            raise exceptions.AuthenticationFailed(
+                "Contul pentru această sesiune nu mai există.", code="user_not_found"
+            )
 
 
 class MeSerializer(serializers.Serializer):

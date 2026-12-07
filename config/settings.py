@@ -177,6 +177,7 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     "AUTH_HEADER_TYPES": ("Bearer",),
     "UPDATE_LAST_LOGIN": True,
+    "TOKEN_REFRESH_SERIALIZER": "api.auth.serializers.ClientTokenRefreshSerializer",
     # SIGNING_KEY defaults to SECRET_KEY from .env
 }
 
