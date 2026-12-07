@@ -17,8 +17,11 @@ export interface CurrentPlan {
   name: string
   billing_cycle: 'monthly' | 'yearly'
   current_period_end: string | null
+  monthly_credits: number
   max_monitors: number
   min_check_interval_sec: number
+  /** Feature codes the plan includes, e.g. keyword_monitoring. */
+  features: string[]
 }
 
 /** The logged-in client (GET /auth/me/); `plan` is null without an active subscription. */

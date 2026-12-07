@@ -1,0 +1,52 @@
+.wrapper {
+  overflow-x: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table th,
+.table td {
+  padding: var(--space-3) var(--space-4);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.table th {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  font-weight: 600;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.numeric,
+.spent,
+.added {
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.spent,
+.added {
+  font-weight: 600;
+}
+
+.spent {
+  color: var(--color-danger);
+}
+
+.added {
+  color: var(--color-success);
+}
+
+.invoice {
+  color: var(--color-text-muted);
+}

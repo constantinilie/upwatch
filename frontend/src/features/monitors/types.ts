@@ -15,6 +15,7 @@ export interface MonitorSummary {
   is_paused: boolean
   last_checked_at: string | null
   incident_count: number
+  estimated_monthly_credits: number
 }
 
 /** Body of POST /monitors/ and PUT /monitors/<id>/. */

@@ -1,5 +1,6 @@
 import { useSearchParams } from 'react-router'
 import { useAuth } from '@/features/auth'
+import { CreditBalance, useCreditSummary } from '@/features/billing'
 import { getErrorMessage } from '@/shared/api/errorMessages'
 import { Alert } from '@/shared/components/Alert'
 import { LinkButton } from '@/shared/components/LinkButton'
@@ -11,9 +12,11 @@ import { MonitorFilterBar } from '../components/MonitorFilterBar'
 import { MonitorTable } from '../components/MonitorTable'
 import { parseMonitorStatus } from '../constants'
 import { useMonitors } from '../queries'
+import styles from './MonitorListPage.module.css'
 
 export function MonitorListPage() {
   const { user } = useAuth()
+  const credits = useCreditSummary()
   // Filters live in the URL, so a filtered page can be reloaded or shared as a link.
   const [searchParams, setSearchParams] = useSearchParams()
   const search = searchParams.get('search') ?? ''
@@ -57,6 +60,12 @@ export function MonitorListPage() {
         description={usage}
         actions={<LinkButton to={paths.newMonitor}>Adaugă monitor</LinkButton>}
       />
+
+      {credits.data && (
+        <div className={styles.credits}>
+          <CreditBalance summary={credits.data} hasBuyLink />
+        </div>
+      )}
 
       <MonitorFilterBar
         status={status}

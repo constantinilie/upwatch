@@ -51,6 +51,7 @@ function MonitorEdit({ id }: { id: number }) {
             interval_sec: monitor.interval_sec,
           }}
           minIntervalSec={user?.plan?.min_check_interval_sec}
+          planFeatures={user?.plan?.features}
           error={updateMonitor.error}
           isSubmitting={updateMonitor.isPending}
           submitLabel="Salvează"
