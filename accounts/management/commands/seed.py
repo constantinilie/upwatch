@@ -3,6 +3,7 @@ Fills the database with test data.
 
     python manage.py seed           # first run
     python manage.py seed --reset   # deletes the test data and creates it again
+    python manage.py seed --reset --clients 200   # more generated clients (default 80)
 
 Every test user has the SEED_PASSWORD password below.
 Superusers (is_superuser=True) are not touched by --reset.
@@ -97,12 +98,32 @@ MONITORS = {
 HISTORY_HOURS = 48
 CHECK_STEP_MIN = 10  # for test data we generate one check every 10 minutes, whatever the interval
 
+# Generated clients (on top of the 4 above), to fill lists and test pagination
+BULK_CLIENTS = 80
+FIRST_NAMES = ["Alexandru", "Andreea", "Bianca", "Bogdan", "Cristina", "Daniel", "Diana", "Florin", "Gabriela",
+               "George", "Ioana", "Irina", "Laura", "Marius", "Mihaela", "Nicolae", "Oana", "Paul", "Radu",
+               "Raluca", "Sorin", "Teodora", "Vlad", "Victor"]
+LAST_NAMES = ["Popa", "Radu", "Munteanu", "Constantin", "Georgescu", "Matei", "Marin", "Tudor", "Barbu",
+              "Nistor", "Florea", "Dinu", "Ene", "Lungu", "Moldovan", "Sandu", "Toma", "Voicu"]
+SITES = ["https://www.wikipedia.org", "https://www.python.org", "https://www.djangoproject.com",
+         "https://www.postgresql.org", "https://www.mozilla.org", "https://www.google.com", "https://github.com",
+         "https://www.cloudflare.com", "https://www.debian.org", "https://nodejs.org", "https://react.dev",
+         "https://www.w3.org", "https://httpbin.org/get", "https://www.kernel.org", "https://www.npmjs.com"]
+MONITOR_NAMES = ["Site principal", "API", "Magazin", "Blog", "Panou admin", "Landing page", "Documentație",
+                 "Checkout", "Login", "CDN", "Webhook receiver", "Portal parteneri"]
+CAUSES = ["HTTP 503 Service Unavailable", "HTTP 500 Internal Server Error", "Timeout după 10s",
+          "Connection refused", "Keyword negăsit"]
+# (plan code, weight, max monitors generated)
+BULK_PLAN_MIX = [("free", 60, 3), ("pro", 30, 8), ("business", 10, 15)]
+
 
 class Command(BaseCommand):
     help = "Populeaza baza de date cu date de test (planuri, utilizatori, monitoare, incidente etc.)."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Sterge datele de test existente inainte de seed.")
+        parser.add_argument("--clients", type=int, default=BULK_CLIENTS,
+                            help=f"Cati clienti generati sa adauge (implicit {BULK_CLIENTS}).")
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -124,6 +145,7 @@ class Command(BaseCommand):
         monitors = self.seed_monitors(users, channels)
         self.seed_status_pages(users, monitors)
         self.seed_audit_logs(users, monitors)
+        self.seed_bulk_clients(plans, options["clients"])
 
         self.stdout.write(self.style.SUCCESS("Seed finalizat:"))
         for model in [Plan, Feature, PlanFeature, CreditPack, CreditTransaction, User, Subscription, Invoice,
@@ -397,8 +419,100 @@ class Command(BaseCommand):
             (users["andrei"], "subscription.expired", "subscription", "", {"plan": ["pro", "free"]}, 10),
         ]
         for user, action, entity_type, entity_id, changes, days_ago in entries:
-            log = AuditLog.objects.create(
-                user=user, action=action, entity_type=entity_type, entity_id=str(entity_id),
-                changes=changes, ip_address="127.0.0.1", user_agent="seed",
+            self.audit(user, action, entity_type, entity_id, changes, self.now - timedelta(days=days_ago))
+
+    def audit(self, user, action, entity_type, entity_id, changes, created_at):
+        log = AuditLog.objects.create(
+            user=user, action=action, entity_type=entity_type, entity_id=str(entity_id),
+            changes=changes, ip_address="127.0.0.1", user_agent="seed",
+        )
+        AuditLog.objects.filter(pk=log.pk).update(created_at=created_at)
+
+    # ---------- generated clients ----------
+
+    def seed_bulk_clients(self, plans, count):
+        now, day = self.now, timedelta(days=1)
+        packs = list(CreditPack.objects.filter(is_active=True))
+        codes, weights, max_monitors = zip(*BULK_PLAN_MIX)
+        A, E = Subscription.Status.ACTIVE, Subscription.Status.EXPIRED
+        month_start = start_of_month(now)
+
+        for i in range(1, count + 1):
+            first, last = random.choice(FIRST_NAMES), random.choice(LAST_NAMES)
+            joined = now - random.randint(1, 365) * day
+            user = User.objects.create_user(
+                email=f"{first.lower()}.{last.lower()}{i}@{EMAIL_DOMAIN}", password=SEED_PASSWORD,
+                first_name=first, last_name=last,
             )
-            AuditLog.objects.filter(pk=log.pk).update(created_at=self.now - timedelta(days=days_ago))
+            User.objects.filter(pk=user.pk).update(date_joined=joined, is_active=random.random() > 0.08)
+
+            # subscription: Free, or a paid plan renewed every period; ~15% of paid ones failed and fell back to Free
+            index = random.choices(range(len(codes)), weights)[0]
+            plan = plans[codes[index]]
+            if plan.is_free:
+                self.subscription(user, plan, BillingCycle.MONTHLY, A, joined, None, joined)
+            else:
+                cycle = random.choice([BillingCycle.MONTHLY, BillingCycle.MONTHLY, BillingCycle.YEARLY])
+                length = (365 if cycle == BillingCycle.YEARLY else 30) * day
+                periods = [(joined, joined + length)]
+                while periods[-1][1] < now:
+                    periods.append((periods[-1][1], periods[-1][1] + length))
+                if len(periods) > 1 and random.random() < 0.15:
+                    sub = self.subscription(user, plan, cycle, E, *periods[-2], joined)
+                    for start, end in periods[:-2]:
+                        self.new_invoice(sub, Invoice.Status.PAID, start, end, start)
+                    self.new_invoice(sub, Invoice.Status.FAILED, *periods[-2], periods[-2][0])
+                    plan = plans["free"]
+                    self.subscription(user, plan, BillingCycle.MONTHLY, A, periods[-2][1], None, periods[-2][1])
+                    index = 0
+                else:
+                    sub = self.subscription(user, plan, cycle, A, *periods[-1], joined)
+                    for start, end in periods:
+                        self.new_invoice(sub, Invoice.Status.PAID, start, end, start)
+
+            # credits: this month's grant, maybe a pack, and what checks already used (~10% ran out)
+            self.credit(user, plan.monthly_credits, CreditTransaction.Reason.PLAN_GRANT,
+                        f"Planul {plan.name} – credite lunare", max(month_start, joined))
+            balance = plan.monthly_credits
+            if packs and random.random() < 0.2:
+                pack, bought = random.choice(packs), now - random.randint(1, 5) * day
+                self.invoice_seq += 1
+                invoice = Invoice.objects.create(
+                    user=user, credit_pack=pack, number=f"INV-{bought:%Y}-{self.invoice_seq:06d}",
+                    amount=pack.price, status=Invoice.Status.PAID, card_last4="4242",
+                    issued_at=bought, paid_at=bought,
+                )
+                self.credit(user, pack.credits, CreditTransaction.Reason.PACK_PURCHASE, pack.name, bought,
+                            invoice=invoice)
+                balance += pack.credits
+            spent = balance if random.random() < 0.1 else int(balance * random.uniform(0.05, 0.8))
+            self.credit(user, -spent, CreditTransaction.Reason.CHECKS, "Verificări (date de test)",
+                        now - timedelta(hours=1))
+
+            # monitors with 48h of history and a few incidents
+            channel = AlertChannel.objects.create(
+                user=user, name="Email personal", channel_type=AlertChannel.Type.EMAIL, target=user.email,
+            )
+            self.audit(user, "user.login", "user", user.pk, {}, now - random.randint(0, 30) * day)
+            for n in range(random.randint(0, max_monitors[index])):
+                keyword = not plan.is_free and random.random() < 0.3
+                spec = {
+                    "name": f"{random.choice(MONITOR_NAMES)} {n + 1}",
+                    "url": random.choice(SITES),
+                    "interval_sec": random.choice([plan.min_check_interval_sec, 300, 600, 3600]),
+                    "base_ms": random.randint(80, 500),
+                    "monitor_type": Monitor.Type.KEYWORD if keyword else Monitor.Type.HTTP,
+                    "keyword": "html" if keyword else "",
+                    "paused": random.random() < 0.1,
+                    "incidents": [
+                        (random.randint(2, 46), random.choice([5, 15, 30, 60]), random.choice(CAUSES))
+                        for _ in range(random.choice([0, 0, 0, 1, 1, 2]))
+                    ],
+                }
+                if random.random() < 0.05:
+                    spec["incidents"].append((1, None, random.choice(CAUSES)))  # still down
+                monitor = self.create_monitor(user, spec)
+                monitor.alert_channels.set([channel])
+                if not spec["paused"]:
+                    self.create_history(monitor, spec, [channel])
+                self.audit(user, "monitor.created", "monitor", monitor.pk, {}, now - random.randint(1, 60) * day)
