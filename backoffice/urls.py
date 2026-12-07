@@ -19,6 +19,7 @@ urlpatterns = [
     path("credit-packs/<int:pk>/toggle-active/", views.credit_pack_toggle_active, name="credit_pack_toggle_active"),
     # Clients
     path("clients/", views.client_list, name="client_list"),
+    path("clients/search/", views.client_search, name="client_search"),
     path("clients/<int:pk>/", views.client_detail, name="client_detail"),
     path("clients/<int:pk>/toggle-active/", views.client_toggle_active, name="client_toggle_active"),
     # Subscriptions

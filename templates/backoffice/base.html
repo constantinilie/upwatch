@@ -38,4 +38,25 @@
   </section>
 </div>
 {% endwith %}
+
+<script>
+  // Client search boxes (ClientSearchField): suggestions from the server as you type, best 10 matches.
+  document.querySelectorAll("input[data-client-search]").forEach((input) => {
+    const list = document.createElement("datalist");
+    list.id = input.id + "-options";
+    input.setAttribute("list", list.id);
+    input.after(list);
+    let timer;
+    input.addEventListener("input", () => {
+      clearTimeout(timer);
+      timer = setTimeout(async () => {
+        const params = new URLSearchParams({ q: input.value, active: input.dataset.activeOnly });
+        const response = await fetch(input.dataset.clientSearch + "?" + params);
+        if (!response.ok) return;
+        const { results } = await response.json();
+        list.replaceChildren(...results.map(({ email, label }) => new Option(label, email)));
+      }, 200);
+    });
+  });
+</script>
 {% endblock %}

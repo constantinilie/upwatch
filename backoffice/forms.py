@@ -1,5 +1,6 @@
 """Back office ViewModels (the Create / Edit forms)."""
 from django import forms
+from django.urls import reverse_lazy
 from django.utils import timezone
 
 from dependency_injector.wiring import Provide, inject
@@ -119,10 +120,31 @@ class FeatureForm(BootstrapFormMixin, forms.ModelForm):
         widgets = {"description": forms.Textarea(attrs={"rows": 2})}
 
 
-class ClientChoiceField(forms.ModelChoiceField):
-    def label_from_instance(self, user):
-        name = user.get_full_name()
-        return f"{user.email} ({name})" if name else user.email
+class ClientSearchField(forms.ModelChoiceField):
+    """A client picked by email, in a search box with suggestions instead of a select with every client.
+
+    The suggestions come from backoffice:client_search (see the script in backoffice/base.html);
+    without JavaScript the exact email still works.
+    """
+
+    def __init__(self, active_only=False, **kwargs):
+        url = reverse_lazy("backoffice:client_search")
+        super().__init__(
+            queryset=None,
+            to_field_name="email",
+            error_messages={"invalid_choice": "Nu există un client cu acest email. Alege unul din sugestii."},
+            widget=forms.TextInput(attrs={
+                "placeholder": "Caută după email sau nume…",
+                "autocomplete": "off",
+                "data-client-search": url,
+                "data-active-only": "1" if active_only else "",
+            }),
+            **kwargs,
+        )
+
+    def to_python(self, value):
+        # emails are stored lowercase
+        return super().to_python((value or "").strip().lower())
 
 
 class PlanChoiceField(forms.ModelChoiceField):
@@ -140,7 +162,7 @@ class SubscriptionForm(BootstrapFormMixin, forms.Form):
     - cycle and date  → billing_subscription
     """
 
-    user = ClientChoiceField(queryset=None, label="Client", empty_label="— alege clientul —")
+    user = ClientSearchField(active_only=True, label="Client")
     plan = PlanChoiceField(queryset=None, label="Plan", empty_label="— alege planul —")
     billing_cycle = forms.ChoiceField(choices=BillingCycle.choices, initial=BillingCycle.MONTHLY, label="Ciclu de facturare")
     start_date = forms.DateField(
@@ -176,6 +198,8 @@ class MonitorForm(BootstrapFormMixin, forms.ModelForm):
     are checked by form.is_valid().
     """
 
+    user = ClientSearchField(label="Proprietar")
+
     class Meta:
         model = Monitor
         fields = ["name", "url", "monitor_type", "keyword", "http_method", "interval_sec", "is_active", "user"]
@@ -202,7 +226,8 @@ class MonitorForm(BootstrapFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         # the owner can only be a client (not a staff account); the list comes through the injected service
         self.fields["user"].queryset = account_service.all_client_list()
-        self.fields["user"].empty_label = "— alege clientul —"
+        if self.instance.pk:
+            self.initial["user"] = self.instance.user.email  # the box shows the email, not the id
 
     def clean_interval_sec(self):
         # timeout_sec is not in the form, so the model's timeout < interval constraint is not checked here

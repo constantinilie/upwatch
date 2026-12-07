@@ -7,7 +7,7 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.http import Http404
+from django.http import Http404, JsonResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_http_methods, require_POST
 
@@ -270,6 +270,25 @@ def subscription_cancel(request, pk, billing_service: BillingService = Provide[C
 
 
 # ---------------------------------------------------------------- Clients
+
+CLIENT_SEARCH_LIMIT = 10
+
+
+@staff_member_required
+@require_GET
+@inject
+def client_search(request, account_service: AccountService = Provide[Container.account_service]):
+    """JSON for the client search boxes in forms: the best matches by email / name, at most 10."""
+    query = request.GET.get("q", "").strip()
+    if not query:
+        return JsonResponse({"results": []})
+    status = "active" if request.GET.get("active") else ""
+    clients = account_service.client_list(query, status)[:CLIENT_SEARCH_LIMIT]
+    return JsonResponse({"results": [
+        {"email": c.email, "label": f"{c.email} ({c.get_full_name()})" if c.get_full_name() else c.email}
+        for c in clients
+    ]})
+
 
 @staff_member_required
 @require_GET
