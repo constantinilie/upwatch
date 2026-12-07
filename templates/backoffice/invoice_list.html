@@ -43,9 +43,9 @@
           <tr>
             <td class="fw-semibold text-nowrap">{{ invoice.number }}</td>
             <td><a href="{% url 'backoffice:client_detail' invoice.user_id %}">{{ invoice.user.email }}</a></td>
-            <td>{{ invoice.subscription.plan.name }} <span class="text-muted small">({{ invoice.get_billing_cycle_display|lower }})</span></td>
+            <td>{% include "backoffice/_invoice_item.html" %}</td>
             <td class="text-end text-nowrap">{{ invoice.amount }} {{ invoice.currency }}</td>
-            <td class="small text-nowrap">{{ invoice.period_start|date:"d.m.Y" }} → {{ invoice.period_end|date:"d.m.Y" }}</td>
+            <td class="small text-nowrap">{% if invoice.period_start %}{{ invoice.period_start|date:"d.m.Y" }} → {{ invoice.period_end|date:"d.m.Y" }}{% else %}—{% endif %}</td>
             <td class="small">{{ invoice.issued_at|date:"d.m.Y" }}</td>
             <td>{% include "backoffice/_invoice_status.html" %}</td>
             <td class="text-end">

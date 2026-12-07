@@ -30,12 +30,12 @@
         <a href="{% url 'backoffice:client_detail' invoice.user_id %}">{{ invoice.user.email }}</a>
         <span class="text-muted">{{ invoice.user.get_full_name }}</span>
       </dd>
-      <dt class="col-sm-4">Plan</dt>
-      <dd class="col-sm-8">{{ invoice.subscription.plan.name }} ({{ invoice.get_billing_cycle_display|lower }})</dd>
+      <dt class="col-sm-4">Pentru</dt>
+      <dd class="col-sm-8">{% include "backoffice/_invoice_item.html" %}</dd>
       <dt class="col-sm-4">Sumă</dt>
       <dd class="col-sm-8 fw-semibold">{{ invoice.amount }} {{ invoice.currency }}</dd>
       <dt class="col-sm-4">Perioadă facturată</dt>
-      <dd class="col-sm-8">{{ invoice.period_start|date:"d.m.Y" }} → {{ invoice.period_end|date:"d.m.Y" }}</dd>
+      <dd class="col-sm-8">{% if invoice.period_start %}{{ invoice.period_start|date:"d.m.Y" }} → {{ invoice.period_end|date:"d.m.Y" }}{% else %}—{% endif %}</dd>
       <dt class="col-sm-4">Card</dt>
       <dd class="col-sm-8">{% if invoice.card_last4 %}•••• {{ invoice.card_last4 }} <span class="text-muted small">(simulat)</span>{% else %}—{% endif %}</dd>
       <dt class="col-sm-4">Emisă</dt>

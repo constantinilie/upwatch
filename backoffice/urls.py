@@ -13,6 +13,10 @@ urlpatterns = [
     path("features/", views.feature_list, name="feature_list"),
     path("features/new/", views.feature_create, name="feature_create"),
     path("features/<int:pk>/edit/", views.feature_update, name="feature_update"),
+    path("credit-packs/", views.credit_pack_list, name="credit_pack_list"),
+    path("credit-packs/new/", views.credit_pack_create, name="credit_pack_create"),
+    path("credit-packs/<int:pk>/edit/", views.credit_pack_update, name="credit_pack_update"),
+    path("credit-packs/<int:pk>/toggle-active/", views.credit_pack_toggle_active, name="credit_pack_toggle_active"),
     # Clients
     path("clients/", views.client_list, name="client_list"),
     path("clients/<int:pk>/", views.client_detail, name="client_detail"),

@@ -44,8 +44,10 @@ class MeSerializer(serializers.Serializer):
             "name": plan.name,
             "billing_cycle": subscription.billing_cycle,
             "current_period_end": subscription.current_period_end,
+            "monthly_credits": plan.monthly_credits,
             "max_monitors": plan.max_monitors,
             "min_check_interval_sec": plan.min_check_interval_sec,
+            "features": [feature.code for feature in plan.features.all()],
         }
 
 

@@ -6,4 +6,6 @@ app_name = "api"
 urlpatterns = [
     path("auth/", include("api.auth.urls")),
     path("monitors/", include("api.monitors.urls")),
+    path("plans/", include("api.plans.urls")),
+    path("credits/", include("api.credits.urls")),
 ]

@@ -8,6 +8,7 @@ from accounts.services import AccountService
 from billing.models import BillingCycle, Feature, Plan
 from billing.services import BillingService
 from config.container import Container
+from credits.models import CreditPack
 from monitoring.models import Monitor
 
 
@@ -41,7 +42,7 @@ class PlanForm(BootstrapFormMixin, forms.ModelForm):
     class Meta:
         model = Plan
         fields = [
-            "code", "name", "description", "price_monthly", "price_yearly", "currency",
+            "code", "name", "description", "price_monthly", "price_yearly", "currency", "monthly_credits",
             "max_monitors", "min_check_interval_sec", "max_status_pages", "max_alert_channels",
             "log_retention_days", "sort_order", "is_active", "features",
         ]
@@ -52,6 +53,7 @@ class PlanForm(BootstrapFormMixin, forms.ModelForm):
             "price_monthly": "Preț lunar",
             "price_yearly": "Preț anual",
             "currency": "Monedă",
+            "monthly_credits": "Credite incluse pe lună",
             "max_monitors": "Monitoare maxime",
             "min_check_interval_sec": "Interval minim de verificare (secunde)",
             "max_status_pages": "Pagini de status maxime",
@@ -75,6 +77,34 @@ class PlanForm(BootstrapFormMixin, forms.ModelForm):
 
     def clean_price_yearly(self):
         return self._non_negative("price_yearly")
+
+
+class CreditPackForm(BootstrapFormMixin, forms.ModelForm):
+    """ViewModel for a credit pack (a one-time top-up)."""
+
+    class Meta:
+        model = CreditPack
+        fields = ["name", "credits", "price", "currency", "sort_order", "is_active"]
+        labels = {
+            "name": "Nume",
+            "credits": "Credite",
+            "price": "Preț",
+            "currency": "Monedă",
+            "sort_order": "Ordine de afișare",
+            "is_active": "Activ (apare în ofertă)",
+        }
+
+    def clean_credits(self):
+        credits = self.cleaned_data["credits"]
+        if credits == 0:
+            raise forms.ValidationError("Un pachet trebuie să conțină cel puțin un credit.")
+        return credits
+
+    def clean_price(self):
+        price = self.cleaned_data["price"]
+        if price is not None and price < 0:
+            raise forms.ValidationError("Prețul nu poate fi negativ.")
+        return price
 
 
 class FeatureForm(BootstrapFormMixin, forms.ModelForm):

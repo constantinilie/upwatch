@@ -23,6 +23,7 @@
           <dt class="col-sm-6">Cod</dt><dd class="col-sm-6">{{ plan.code }}</dd>
           <dt class="col-sm-6">Descriere</dt><dd class="col-sm-6">{{ plan.description|default:"—" }}</dd>
           <dt class="col-sm-6">Preț lunar / anual</dt><dd class="col-sm-6">{{ plan.price_monthly }} / {{ plan.price_yearly }} {{ plan.currency }}</dd>
+          <dt class="col-sm-6">Credite pe lună</dt><dd class="col-sm-6">{{ plan.monthly_credits }}</dd>
           <dt class="col-sm-6">Monitoare maxime</dt><dd class="col-sm-6">{{ plan.max_monitors }}</dd>
           <dt class="col-sm-6">Interval minim de verificare</dt><dd class="col-sm-6">{{ plan.min_check_interval_sec }}s</dd>
           <dt class="col-sm-6">Pagini de status maxime</dt><dd class="col-sm-6">{{ plan.max_status_pages }}</dd>
