@@ -51,6 +51,7 @@ INSTALLED_APPS = [
     "audit",
     "backoffice",
     "api",
+    "config.apps.ProjectConfig",  # builds the DI container (config/container.py)
 ]
 
 MIDDLEWARE = [

@@ -2,9 +2,12 @@
 from django import forms
 from django.utils import timezone
 
-from accounts import services as account_services
-from billing import services as billing_services
+from dependency_injector.wiring import Provide, inject
+
+from accounts.services import AccountService
 from billing.models import BillingCycle, Feature, Plan
+from billing.services import BillingService
+from config.container import Container
 from monitoring.models import Monitor
 
 
@@ -117,11 +120,18 @@ class SubscriptionForm(BootstrapFormMixin, forms.Form):
         help_text="Abonamentul activ existent al clientului va fi anulat.",
     )
 
-    def __init__(self, *args, **kwargs):
+    @inject
+    def __init__(
+        self,
+        *args,
+        account_service: AccountService = Provide[Container.account_service],
+        billing_service: BillingService = Provide[Container.billing_service],
+        **kwargs,
+    ):
         super().__init__(*args, **kwargs)
-        # select lists also come through services, not straight from the ORM
-        self.fields["user"].queryset = account_services.active_client_list()
-        self.fields["plan"].queryset = billing_services.active_plan_list()
+        # select lists also come through the injected services, not straight from the ORM
+        self.fields["user"].queryset = account_service.active_client_list()
+        self.fields["plan"].queryset = billing_service.active_plan_list()
 
 
 MIN_INTERVAL_SEC = 30
@@ -157,10 +167,11 @@ class MonitorForm(BootstrapFormMixin, forms.ModelForm):
             "interval_sec": forms.NumberInput(attrs={"min": MIN_INTERVAL_SEC}),
         }
 
-    def __init__(self, *args, **kwargs):
+    @inject
+    def __init__(self, *args, account_service: AccountService = Provide[Container.account_service], **kwargs):
         super().__init__(*args, **kwargs)
-        # the owner can only be a client (not a staff account); the list comes through services
-        self.fields["user"].queryset = account_services.all_client_list()
+        # the owner can only be a client (not a staff account); the list comes through the injected service
+        self.fields["user"].queryset = account_service.all_client_list()
         self.fields["user"].empty_label = "— alege clientul —"
 
     def clean_interval_sec(self):

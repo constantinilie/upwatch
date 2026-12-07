@@ -5,8 +5,6 @@ from django.core.exceptions import ValidationError
 from rest_framework import exceptions, serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 
-from billing import services as billing_services
-
 
 class ClientTokenObtainPairSerializer(TokenObtainPairSerializer):
     """Login with email + password → {access, refresh}; staff accounts get no token."""
@@ -23,7 +21,10 @@ class ClientTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 
 class MeSerializer(serializers.Serializer):
-    """The authenticated client and the plan of their active subscription (null without one)."""
+    """The authenticated client and the plan of their active subscription (null without one).
+
+    The view passes the active subscription in context["subscription"].
+    """
 
     id = serializers.IntegerField()
     email = serializers.EmailField()
@@ -34,7 +35,7 @@ class MeSerializer(serializers.Serializer):
     plan = serializers.SerializerMethodField()
 
     def get_plan(self, user):
-        subscription = billing_services.active_subscription_for_user(user)
+        subscription = self.context.get("subscription")
         if subscription is None:
             return None
         plan = subscription.plan
