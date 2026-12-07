@@ -28,7 +28,7 @@ class UserManager(BaseUserManager):
 
 
 class User(AbstractUser):
-    """Clientul aplicației. Autentificare cu email în loc de username."""
+    """An application user. Logs in with email instead of a username."""
 
     username = None
     email = models.EmailField("email", unique=True)

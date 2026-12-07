@@ -3,7 +3,7 @@ from django.db import models
 
 
 class AuditLog(models.Model):
-    """Istoricul acțiunilor: cine, ce, pe ce obiect, când și de unde. Doar inserări."""
+    """History of actions: who, what, on which object, when and from where. Insert-only."""
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name="audit_logs"

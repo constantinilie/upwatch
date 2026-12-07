@@ -1,4 +1,4 @@
-"""Logica de business pentru paginile de status. Accesul la date se face prin repository.py."""
+"""Business logic for status pages. Data access goes through repository.py."""
 from django.core.exceptions import ValidationError
 
 from . import repository
@@ -13,7 +13,7 @@ def status_page_get(pk):
 
 
 def status_page_set_public(status_page, is_public):
-    """Publică / retrage o pagină de status (ex. retragerea unei pagini cu conținut problematic)."""
+    """Publishes / unpublishes a status page (e.g. taking down a page with problematic content)."""
     if status_page.is_public == is_public:
         state = "publică" if is_public else "retrasă"
         raise ValidationError(f"Pagina „{status_page.title}” este deja {state}.")

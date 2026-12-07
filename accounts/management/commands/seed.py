@@ -1,11 +1,11 @@
 """
-Populează baza de date cu date de test.
+Fills the database with test data.
 
-    python manage.py seed           # prima rulare
-    python manage.py seed --reset   # șterge datele de test și le recreează
+    python manage.py seed           # first run
+    python manage.py seed --reset   # deletes the test data and creates it again
 
-Toți utilizatorii de test au parola SEED_PASSWORD de mai jos.
-Superuserii (is_superuser=True) nu sunt atinși de --reset.
+Every test user has the SEED_PASSWORD password below.
+Superusers (is_superuser=True) are not touched by --reset.
 """
 import random
 from datetime import timedelta
@@ -57,7 +57,7 @@ PLANS = [
     },
 ]
 
-# Monitoare per utilizator. "incidents": (acum câte ore a început, durata în minute; None = încă în desfășurare)
+# Monitors per user. "incidents": (how many hours ago it started, duration in minutes; None = still ongoing)
 MONITORS = {
     "ana": [
         {"name": "Magazin online", "url": "https://www.wikipedia.org", "interval_sec": 60, "base_ms": 180,
@@ -84,7 +84,7 @@ MONITORS = {
 }
 
 HISTORY_HOURS = 48
-CHECK_STEP_MIN = 10  # pentru date de test generăm o verificare la 10 minute, indiferent de interval
+CHECK_STEP_MIN = 10  # for test data we generate one check every 10 minutes, whatever the interval
 
 
 class Command(BaseCommand):
@@ -125,9 +125,9 @@ class Command(BaseCommand):
     def reset(self):
         test_users = User.objects.filter(email__endswith=f"@{EMAIL_DOMAIN}", is_superuser=False)
         AuditLog.objects.filter(user__in=test_users).delete()
-        Invoice.objects.filter(user__in=test_users).delete()  # PROTECT pe subscription
-        Subscription.objects.filter(user__in=test_users).delete()  # PROTECT pe plan
-        test_users.delete()  # cascade: monitoare, incidente, canale, pagini de status
+        Invoice.objects.filter(user__in=test_users).delete()  # PROTECT on subscription
+        Subscription.objects.filter(user__in=test_users).delete()  # PROTECT on plan
+        test_users.delete()  # cascade: monitors, incidents, channels, status pages
         self.stdout.write("Datele de test vechi au fost sterse.")
 
     # ---------- billing ----------
@@ -194,30 +194,30 @@ class Command(BaseCommand):
         M, Y = BillingCycle.MONTHLY, BillingCycle.YEARLY
         PAID, FAILED = Invoice.Status.PAID, Invoice.Status.FAILED
 
-        # Ana: Free, apoi upgrade la Pro anual acum 40 de zile
+        # Ana: Free, then upgraded to yearly Pro 40 days ago
         upgrade = now - 40 * day
         self.subscription(users["ana"], plans["free"], M, C, now - 120 * day, None, now - 120 * day, canceled_at=upgrade)
         sub = self.subscription(users["ana"], plans["pro"], Y, A, upgrade, upgrade + 365 * day, upgrade)
         self.new_invoice(sub, PAID, upgrade, upgrade + 365 * day, upgrade)
 
-        # Mihai: doar Free
+        # Mihai: Free only
         self.subscription(users["mihai"], plans["free"], M, A, now - 120 * day, None, now - 120 * day)
 
-        # Elena: Business lunar de 3 luni, reînnoit de 2 ori
+        # Elena: monthly Business for 3 months, renewed twice
         start = now - 75 * day
         periods = [(start + i * 30 * day, start + (i + 1) * 30 * day) for i in range(3)]
         sub = self.subscription(users["elena"], plans["business"], M, A, *periods[-1], start)
         for period_start, period_end in periods:
             self.new_invoice(sub, PAID, period_start, period_end, period_start)
 
-        # Andrei: Pro lunar, reînnoirea a eșuat -> expirat, înapoi pe Free
+        # Andrei: monthly Pro, renewal failed -> expired, back on Free
         start = now - 70 * day
         sub = self.subscription(users["andrei"], plans["pro"], M, E, start + 30 * day, start + 60 * day, start)
         self.new_invoice(sub, PAID, start, start + 30 * day, start)
         self.new_invoice(sub, FAILED, start + 30 * day, start + 60 * day, start + 30 * day)
         self.subscription(users["andrei"], plans["free"], M, A, start + 60 * day, None, start + 60 * day)
 
-    # ---------- alerte ----------
+    # ---------- alerts ----------
 
     def seed_alert_channels(self, users):
         channels = {key: [] for key in users}
@@ -232,7 +232,7 @@ class Command(BaseCommand):
             ))
         return channels
 
-    # ---------- monitorizare ----------
+    # ---------- monitoring ----------
 
     def seed_monitors(self, users, channels):
         monitors = {}
@@ -263,7 +263,7 @@ class Command(BaseCommand):
         return monitor
 
     def create_history(self, monitor, spec, channels):
-        # ferestrele de down, ca intervale de timp
+        # the down windows, as time ranges
         windows = []
         for hours_ago, minutes, cause in spec["incidents"]:
             start = self.now - timedelta(hours=hours_ago)
@@ -276,7 +276,7 @@ class Command(BaseCommand):
                     return cause
             return None
 
-        # verificările din ultimele HISTORY_HOURS ore
+        # the checks from the last HISTORY_HOURS hours
         results = []
         t = self.now - timedelta(hours=HISTORY_HOURS)
         while t <= self.now:
@@ -297,7 +297,7 @@ class Command(BaseCommand):
             t += timedelta(minutes=CHECK_STEP_MIN)
         CheckResult.objects.bulk_create(results)
 
-        # incidentele și alertele trimise pentru ele
+        # the incidents and the alerts sent for them
         last_change = self.now - timedelta(hours=HISTORY_HOURS)
         for start, end, cause in windows:
             incident = Incident(monitor=monitor, cause=cause, started_at=start)
@@ -318,7 +318,7 @@ class Command(BaseCommand):
         monitor.last_status_change_at = last_change
         monitor.save(update_fields=["status", "last_checked_at", "last_status_change_at"])
 
-    # ---------- pagini de status ----------
+    # ---------- status pages ----------
 
     def seed_status_pages(self, users, monitors):
         page = StatusPage.objects.create(

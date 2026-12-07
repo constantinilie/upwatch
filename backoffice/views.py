@@ -1,6 +1,6 @@
-"""Controller-ele back office-ului (paginile de administrare, doar pentru staff).
+"""Back office controllers (the admin pages, staff only).
 
-Datele se iau doar prin serviciile app-urilor de domeniu (accounts, billing, monitoring).
+Data is read only through the services of the domain apps (accounts, billing, monitoring).
 """
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
@@ -22,12 +22,12 @@ from .forms import FeatureForm, MonitorForm, PlanForm, SubscriptionForm
 
 
 def _post_data(request):
-    """Datele formularului doar la POST (un POST gol trebuie tot validat, nu tratat ca GET)."""
+    """Form data on POST only (an empty POST must still be validated, not treated as a GET)."""
     return request.POST if request.method == "POST" else None
 
 
 def _status_filters(choices, counts):
-    """Pastilele de filtrare de deasupra listelor: (valoare, etichetă, număr)."""
+    """The filter pills above lists: (value, label, count)."""
     return [("", "Toate", sum(counts.values()))] + [(value, label, counts.get(value, 0)) for value, label in choices]
 
 
@@ -42,7 +42,7 @@ def _or_404(obj, message):
 @staff_member_required
 @require_GET
 def dashboard(request):
-    """Pagina principală: câteva cifre despre platformă."""
+    """Home page: a few numbers about the platform."""
     stats = {
         "clients": account_services.client_count(),
         "active_subscriptions": billing_services.active_subscription_count(),
@@ -54,19 +54,19 @@ def dashboard(request):
     return render(request, "backoffice/dashboard.html", {"stats": stats})
 
 
-# ---------------------------------------------------------------- Planuri
+# ---------------------------------------------------------------- Plans
 
 @staff_member_required
 @require_GET
 def plan_list(request):
-    """Index: toate planurile."""
+    """Index: all plans."""
     return render(request, "backoffice/plan_list.html", {"plans": billing_services.plan_list()})
 
 
 @staff_member_required
 @require_GET
 def plan_detail(request, pk):
-    """Details: limitele și feature-urile unui plan."""
+    """Details: a plan's limits and features."""
     plan = _or_404(billing_services.plan_get(pk), "Planul nu există.")
     return render(request, "backoffice/plan_detail.html", {"plan": plan})
 
@@ -74,7 +74,7 @@ def plan_detail(request, pk):
 @staff_member_required
 @require_http_methods(["GET", "POST"])
 def plan_create(request):
-    """Create: GET afișează formularul gol, POST validează și salvează."""
+    """Create: GET shows the empty form, POST validates and saves."""
     form = PlanForm(_post_data(request))
     if request.method == "POST" and form.is_valid():
         plan = billing_services.plan_create(form.cleaned_data)
@@ -86,10 +86,10 @@ def plan_create(request):
 @staff_member_required
 @require_http_methods(["GET", "POST"])
 def plan_update(request, pk):
-    """Edit: GET afișează formularul precompletat, POST validează și salvează."""
+    """Edit: GET shows the prefilled form, POST validates and saves."""
     plan = _or_404(billing_services.plan_get(pk), "Planul nu există.")
     title = plan.name
-    was_active = plan.is_active  # form.is_valid() modifică instanța înainte de regula din service
+    was_active = plan.is_active  # form.is_valid() changes the instance before the service rule runs
     form = PlanForm(_post_data(request), instance=plan)
     if request.method == "POST" and form.is_valid():
         plan.is_active = was_active
@@ -103,12 +103,12 @@ def plan_update(request, pk):
     return render(request, "backoffice/plan_form.html", {"form": form, "plan": plan, "title": title})
 
 
-# ---------------------------------------------------------------- Feature-uri
+# ---------------------------------------------------------------- Features
 
 @staff_member_required
 @require_GET
 def feature_list(request):
-    """Index: toate feature-urile, cu planurile care le includ."""
+    """Index: all features, with the plans that include them."""
     return render(request, "backoffice/feature_list.html", {"features": billing_services.feature_list()})
 
 
@@ -136,12 +136,12 @@ def feature_update(request, pk):
     return render(request, "backoffice/feature_form.html", {"form": form, "feature": feature, "title": title})
 
 
-# ---------------------------------------------------------------- Abonamente
+# ---------------------------------------------------------------- Subscriptions
 
 @staff_member_required
 @require_GET
 def subscription_list(request):
-    """Index: abonamentele, cu date din 3 tabele (client, plan, abonament) și filtru pe status."""
+    """Index: subscriptions, with data from 3 tables (client, plan, subscription) and a status filter."""
     status = request.GET.get("status") or ""
     if status not in Subscription.Status.values:
         status = ""
@@ -156,7 +156,7 @@ def subscription_list(request):
 @staff_member_required
 @require_http_methods(["GET", "POST"])
 def subscription_create(request):
-    """Create: GET afișează formularul gol, POST atribuie planul clientului."""
+    """Create: GET shows the empty form, POST assigns the plan to the client."""
     form = SubscriptionForm(_post_data(request))
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
@@ -177,7 +177,7 @@ def subscription_create(request):
 @staff_member_required
 @require_POST
 def subscription_cancel(request, pk):
-    """Anulează un abonament activ (doar POST, din butonul din listă)."""
+    """Cancels an active subscription (POST only, from the list button)."""
     subscription = _or_404(billing_services.subscription_get(pk), "Abonamentul nu există.")
     try:
         billing_services.subscription_cancel(subscription)
@@ -188,12 +188,12 @@ def subscription_cancel(request, pk):
     return redirect("backoffice:subscription_list")
 
 
-# ---------------------------------------------------------------- Clienți
+# ---------------------------------------------------------------- Clients
 
 @staff_member_required
 @require_GET
 def client_list(request):
-    """Index: clienții, cu planul curent și numărul de monitoare; căutare și filtru activ / inactiv."""
+    """Index: clients, with the current plan and monitor count; search and an active / inactive filter."""
     search = request.GET.get("q", "")
     status = request.GET.get("status", "")
     context = {
@@ -207,7 +207,7 @@ def client_list(request):
 @staff_member_required
 @require_GET
 def client_detail(request, pk):
-    """Details: datele clientului, cu abonamentele, monitoarele și facturile lui."""
+    """Details: the client's data, with their subscriptions, monitors and invoices."""
     client = _or_404(account_services.client_get(pk), "Clientul nu există.")
     context = {
         "client": client,
@@ -221,7 +221,7 @@ def client_detail(request, pk):
 @staff_member_required
 @require_POST
 def client_toggle_active(request, pk):
-    """Activează / dezactivează contul clientului (doar POST, din pagina clientului)."""
+    """Activates / deactivates the client account (POST only, from the client page)."""
     client = _or_404(account_services.client_get(pk), "Clientul nu există.")
     try:
         account_services.client_set_active(client, not client.is_active)
@@ -233,12 +233,12 @@ def client_toggle_active(request, pk):
     return redirect("backoffice:client_detail", pk=client.pk)
 
 
-# ---------------------------------------------------------------- Facturi
+# ---------------------------------------------------------------- Invoices
 
 @staff_member_required
 @require_GET
 def invoice_list(request):
-    """Index: facturile, cu filtru pe status și căutare după număr / email."""
+    """Index: invoices, with a status filter and search by number / email."""
     status = request.GET.get("status") or ""
     if status not in Invoice.Status.values:
         status = ""
@@ -282,12 +282,12 @@ def invoice_mark_failed(request, pk):
     return _change_invoice_status(request, pk, billing_services.invoice_mark_failed, "eșuată")
 
 
-# ---------------------------------------------------------------- Monitoare (mutate din Lab 5)
+# ---------------------------------------------------------------- Monitors (moved from Lab 5)
 
 @staff_member_required
 @require_GET
 def monitor_list(request):
-    """Index: toate monitoarele, cu filtru pe status și căutare."""
+    """Index: all monitors, with a status filter and search."""
     status = request.GET.get("status") or ""
     if status not in Monitor.Status.values:
         status = ""
@@ -304,7 +304,7 @@ def monitor_list(request):
 @staff_member_required
 @require_GET
 def monitor_detail(request, pk):
-    """Details: monitorul și incidentele lui."""
+    """Details: the monitor and its incidents."""
     monitor = _or_404(monitoring_services.monitor_get(pk), "Monitorul nu există.")
     context = {"monitor": monitor, "incidents": monitoring_services.incident_list_for_monitor(monitor)}
     return render(request, "backoffice/monitor_detail.html", context)
@@ -313,7 +313,7 @@ def monitor_detail(request, pk):
 @staff_member_required
 @require_http_methods(["GET", "POST"])
 def monitor_create(request):
-    """Create: GET afișează formularul gol, POST validează și salvează."""
+    """Create: GET shows the empty form, POST validates and saves."""
     form = MonitorForm(_post_data(request))
     if request.method == "POST" and form.is_valid():
         monitor = monitoring_services.monitor_create(form.cleaned_data)
@@ -325,9 +325,9 @@ def monitor_create(request):
 @staff_member_required
 @require_http_methods(["GET", "POST"])
 def monitor_update(request, pk):
-    """Edit: GET afișează formularul precompletat, POST validează și salvează."""
+    """Edit: GET shows the prefilled form, POST validates and saves."""
     monitor = _or_404(monitoring_services.monitor_get(pk), "Monitorul nu există.")
-    title = monitor.name  # form.is_valid() modifică instanța, așa că numele original se păstrează separat
+    title = monitor.name  # form.is_valid() changes the instance, so the original name is kept separately
     form = MonitorForm(_post_data(request), instance=monitor)
     if request.method == "POST" and form.is_valid():
         monitoring_services.monitor_update(monitor, form.cleaned_data)
@@ -339,7 +339,7 @@ def monitor_update(request, pk):
 @staff_member_required
 @require_POST
 def monitor_toggle_active(request, pk):
-    """Pune pe pauză / reactivează monitorul (doar POST)."""
+    """Pauses / resumes the monitor (POST only)."""
     monitor = _or_404(monitoring_services.monitor_get(pk), "Monitorul nu există.")
     try:
         monitoring_services.monitor_set_active(monitor, not monitor.is_active)
@@ -367,12 +367,12 @@ def monitor_delete(request, pk):
     return render(request, "backoffice/monitor_confirm_delete.html", {"monitor": monitor})
 
 
-# ---------------------------------------------------------------- Incidente (doar citire)
+# ---------------------------------------------------------------- Incidents (read-only)
 
 @staff_member_required
 @require_GET
 def incident_list(request):
-    """Index: incidentele, cele în desfășurare primele."""
+    """Index: incidents, ongoing ones first."""
     status = request.GET.get("status") or ""
     if status not in Incident.Status.values:
         status = ""
@@ -384,7 +384,7 @@ def incident_list(request):
     return render(request, "backoffice/incident_list.html", context)
 
 
-# ---------------------------------------------------------------- Pagini de status
+# ---------------------------------------------------------------- Status pages
 
 @staff_member_required
 @require_GET
@@ -402,7 +402,7 @@ def status_page_detail(request, pk):
 @staff_member_required
 @require_POST
 def status_page_toggle_public(request, pk):
-    """Publică / retrage pagina de status (doar POST)."""
+    """Publishes / unpublishes the status page (POST only)."""
     page = _or_404(status_page_services.status_page_get(pk), "Pagina de status nu există.")
     try:
         status_page_services.status_page_set_public(page, not page.is_public)
@@ -431,12 +431,12 @@ def status_page_delete(request, pk):
     return render(request, "backoffice/status_page_confirm_delete.html", {"page": page})
 
 
-# ---------------------------------------------------------------- Audit (doar citire)
+# ---------------------------------------------------------------- Audit (read-only)
 
 @staff_member_required
 @require_GET
 def audit_list(request):
-    """Index: jurnalul de audit, cu filtru pe acțiune și căutare după email, 50 de intrări pe pagină."""
+    """Index: the audit log, with an action filter and search by email, 50 entries per page."""
     action = request.GET.get("action", "")
     search = request.GET.get("q", "")
     actions = audit_services.action_list()

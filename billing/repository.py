@@ -1,6 +1,6 @@
-"""Nivelul de acces la date pentru billing (Plan, Feature, Subscription, Invoice).
+"""Data access layer for billing (Plan, Feature, Subscription, Invoice).
 
-Singurul loc care face query-uri pe modelele din billing prin ORM. Fără reguli de business.
+The only place that queries the billing models through the ORM. No business rules.
 """
 from django.db import transaction
 from django.db.models import Count, Q
@@ -13,7 +13,7 @@ _ACTIVE = Q(subscriptions__status=Subscription.Status.ACTIVE)
 # ---------------------------------------------------------------- Plan
 
 def _plans_with_details():
-    """Planurile cu feature-urile (prefetch: un plan are mai multe) și numărul de abonamente active."""
+    """Plans with their features (prefetch: a plan has several) and their active subscription count."""
     return Plan.objects.prefetch_related("features").annotate(
         active_subscription_count=Count("subscriptions", filter=_ACTIVE)
     )
@@ -33,7 +33,7 @@ def count_active_subscriptions_for_plan(plan):
 
 @transaction.atomic
 def add_plan(data):
-    """Adaugă un plan; `features` se salvează în tabela de legătură PlanFeature."""
+    """Adds a plan; `features` are saved in the PlanFeature link table."""
     data = dict(data)
     features = data.pop("features", [])
     plan = Plan.objects.create(**data)
@@ -56,7 +56,7 @@ def update_plan(plan, data):
 # ---------------------------------------------------------------- Feature
 
 def get_all_features():
-    """Feature-urile, cu planurile care le includ."""
+    """Features, with the plans that include them."""
     return Feature.objects.prefetch_related("plans").order_by("code")
 
 
@@ -86,7 +86,7 @@ def get_active_plans():
 # ---------------------------------------------------------------- Subscription
 
 def get_all_subscriptions(status=None):
-    """Abonamentele, cu clientul și planul (select_related: fiecare abonament are un user și un plan)."""
+    """Subscriptions, with the client and the plan (select_related: each subscription has one user and one plan)."""
     subscriptions = Subscription.objects.select_related("user", "plan").order_by("-created_at")
     if status:
         subscriptions = subscriptions.filter(status=status)
@@ -102,7 +102,7 @@ def get_subscriptions_for_user(user):
 
 
 def get_all_invoices(status=None, search=None):
-    """Facturile, cu clientul și planul abonamentului (select_related pe FK-uri)."""
+    """Invoices, with the client and the subscription plan (select_related on the FKs)."""
     invoices = Invoice.objects.select_related("user", "subscription__plan").order_by("-issued_at")
     if status:
         invoices = invoices.filter(status=status)
@@ -136,7 +136,7 @@ def get_active_subscription_for_user(user):
 
 
 def count_subscriptions_by_status():
-    """{status: număr} pentru filtrele din listă."""
+    """{status: count} for the list filters."""
     rows = Subscription.objects.values("status").annotate(total=Count("id"))
     return {row["status"]: row["total"] for row in rows}
 
@@ -157,5 +157,5 @@ def count_active_subscriptions():
 
 
 def get_active_subscriptions():
-    """Abonamentele active, cu planul încărcat (select_related: fiecare abonament are un singur plan)."""
+    """Active subscriptions, with the plan loaded (select_related: each subscription has one plan)."""
     return Subscription.objects.filter(status=Subscription.Status.ACTIVE).select_related("plan")

@@ -1,8 +1,8 @@
-"""Controllerul pentru Monitor (echivalent MonitoareController din ASP.NET Web API).
+"""The Monitor controller (like a MonitorsController in ASP.NET Web API).
 
-Clientul vede doar monitoarele lui; datele vin prin monitoring/services.py → repository.py,
-iar MonitorSummarySerializer mapează modelul bazei de date (Monitor) în răspunsul API-ului.
-La Post / Put, MonitorSerializer validează body-ul și formează răspunsul.
+A client sees only their own monitors; data comes through monitoring/services.py → repository.py,
+and MonitorSummarySerializer maps the database model (Monitor) to the API response.
+On Post / Put, MonitorSerializer validates the body and shapes the response.
 """
 from django.core.exceptions import ValidationError
 from django.urls import reverse
@@ -20,7 +20,7 @@ def _not_found(pk):
 
 
 def _save(save, *args):
-    """Rulează create / update din services; o regulă de business încălcată devine 400 cu erorile pe câmpuri."""
+    """Runs create / update from services; a broken business rule becomes a 400 with field errors."""
     try:
         return save(*args)
     except ValidationError as error:
@@ -31,18 +31,18 @@ class MonitorListAPIView(APIView):
     """/api/v1/monitors/"""
 
     def get(self, request):
-        """Get: monitoarele clientului; opțional ?status=pending|up|down|paused și ?search=text (nume, URL)."""
+        """Get: the client's monitors; optional ?status=pending|up|down|paused and ?search=text (name, URL)."""
         monitors = monitoring_services.monitor_list_for_user(
             request.user, request.query_params.get("status"), request.query_params.get("search")
         )
         return Response(MonitorSummarySerializer(monitors, many=True).data)
 
     def post(self, request):
-        """Post: adaugă un monitor pentru client → 201 cu monitorul creat, sau 400 cu erorile."""
+        """Post: adds a monitor for the client → 201 with the created monitor, or 400 with the errors."""
         serializer = MonitorSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         monitor = _save(monitoring_services.monitor_create_for_user, request.user, serializer.validated_data)
-        monitor = monitoring_services.monitor_get_for_user(monitor.pk, request.user)  # recitit, cu incident_count
+        monitor = monitoring_services.monitor_get_for_user(monitor.pk, request.user)  # read again, with incident_count
         location = reverse("api:monitor_detail", args=[monitor.pk])
         return Response(MonitorSerializer(monitor).data, status=status.HTTP_201_CREATED, headers={"Location": location})
 
@@ -51,14 +51,14 @@ class MonitorDetailAPIView(APIView):
     """/api/v1/monitors/<id>/"""
 
     def get(self, request, pk):
-        """Get(int id): un monitor al clientului. 404 și dacă monitorul există, dar e al altui client."""
+        """Get(int id): one of the client's monitors. Also 404 if the monitor exists but belongs to another client."""
         monitor = monitoring_services.monitor_get_for_user(pk, request.user)
         if monitor is None:
             return _not_found(pk)
         return Response(MonitorSummarySerializer(monitor).data)
 
     def put(self, request, pk):
-        """Put: actualizează un monitor al clientului → 200 cu monitorul actualizat, 400 sau 404."""
+        """Put: updates one of the client's monitors → 200 with the updated monitor, 400 or 404."""
         monitor = monitoring_services.monitor_get_for_user(pk, request.user)
         if monitor is None:
             return _not_found(pk)

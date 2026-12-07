@@ -3,7 +3,7 @@ from django.db import models
 
 
 class StatusPage(models.Model):
-    """Pagină publică de status, accesibilă la /status/<slug>."""
+    """A public status page, served at /status/<slug>."""
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="status_pages")
     title = models.CharField(max_length=100)
@@ -11,7 +11,7 @@ class StatusPage(models.Model):
     description = models.TextField(blank=True)
     is_public = models.BooleanField(default=True)
     custom_domain = models.CharField(max_length=255, unique=True, null=True, blank=True)  # feature custom_domain
-    show_branding = models.BooleanField(default=True)  # False doar cu feature remove_branding
+    show_branding = models.BooleanField(default=True)  # False only with the remove_branding feature
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -27,7 +27,7 @@ class StatusPage(models.Model):
 
 
 class StatusPageMonitor(models.Model):
-    """Ce monitoare apar pe o pagină de status, cu nume public și ordine."""
+    """Which monitors appear on a status page, with a public name and order."""
 
     status_page = models.ForeignKey(StatusPage, on_delete=models.CASCADE, related_name="page_monitors")
     monitor = models.ForeignKey("monitoring.Monitor", on_delete=models.CASCADE, related_name="page_entries")

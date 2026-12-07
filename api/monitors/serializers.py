@@ -1,19 +1,19 @@
-"""Serializerele pentru Monitor."""
+"""Serializers for Monitor."""
 from rest_framework import serializers
 
 from monitoring.models import Monitor
 
 
 class MonitorSummarySerializer(serializers.ModelSerializer):
-    """Modelul returnat de Get și Get(id): rezumatul unui monitor, mapat automat din Monitor.
+    """The model returned by Get and Get(id): a monitor summary, mapped automatically from Monitor.
 
-    ModelSerializer generează singur câmpurile cu același nume ca în model (id, name, url, status,
-    last_checked_at); aici se declară doar cele care diferă de tabelă.
+    ModelSerializer generates the fields that keep their model name by itself (id, name, url, status,
+    last_checked_at); only the ones that differ from the table are declared here.
     """
 
     type = serializers.CharField(source="monitor_type")
     is_paused = serializers.SerializerMethodField()
-    incident_count = serializers.IntegerField(read_only=True)  # adnotare din repository
+    incident_count = serializers.IntegerField(read_only=True)  # annotation from the repository
 
     class Meta:
         model = Monitor
@@ -24,18 +24,18 @@ class MonitorSummarySerializer(serializers.ModelSerializer):
 
 
 class MonitorSerializer(serializers.ModelSerializer):
-    """Un singur serializer pentru intrare și ieșire.
+    """One serializer for both input and output.
 
-    - câmpurile editabile (name, url, monitor_type, ...) sunt citite din body la POST / PUT și apar în răspuns;
-    - câmpurile read_only (status, is_active, incident_count, ...) apar doar în răspuns;
-    - proprietarul nu e expus: e mereu clientul din token (request.user).
+    - editable fields (name, url, monitor_type, ...) are read from the body on POST / PUT and appear in the response;
+    - read_only fields (status, is_active, incident_count, ...) appear only in the response;
+    - the owner is not exposed: it is always the client from the token (request.user).
 
-    Aici se validează doar forma datelor; limitele din planul clientului le verifică monitoring/services.py.
+    Only the shape of the data is validated here; the client's plan limits are checked in monitoring/services.py.
     """
 
     monitor_type_label = serializers.CharField(source="get_monitor_type_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
-    incident_count = serializers.IntegerField(read_only=True)  # adnotare din repository
+    incident_count = serializers.IntegerField(read_only=True)  # annotation from the repository
 
     class Meta:
         model = Monitor
@@ -59,13 +59,13 @@ class MonitorSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        # pauza / reluarea schimbă și starea monitorului, deci is_active nu se editează direct
+        # pausing / resuming also changes the monitor status, so is_active is not edited directly
         read_only_fields = [
             "is_active", "status", "last_checked_at", "last_status_change_at", "created_at", "updated_at",
         ]
 
     def validate(self, attrs):
-        # câmpurile lipsă din body se iau din monitorul existent (PUT) sau din valorile implicite ale modelului (POST)
+        # fields missing from the body come from the existing monitor (PUT) or from the model defaults (POST)
         def value(field):
             if field in attrs:
                 return attrs[field]

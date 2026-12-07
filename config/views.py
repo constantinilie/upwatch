@@ -7,7 +7,7 @@ from monitoring.models import Monitor
 
 
 def test_db(request):
-    """Pagina de test: verifică conexiunea la baza de date și afișează date din tabele."""
+    """Test page: checks the database connection and shows data from the tables."""
     with connection.cursor() as cursor:
         cursor.execute("SELECT current_database(), current_user, version()")
         database, db_user, version = cursor.fetchone()

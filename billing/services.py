@@ -1,4 +1,4 @@
-"""Logica de business pentru billing. Accesul la date se face prin repository.py."""
+"""Business logic for billing. Data access goes through repository.py."""
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
@@ -28,7 +28,7 @@ def plan_create(data):
 
 
 def plan_update(plan, data):
-    """Regulă: un plan cu abonamente active nu poate fi dezactivat (clienții ar rămâne pe un plan inexistent în ofertă)."""
+    """Rule: a plan with active subscriptions cannot be deactivated (clients would be left on a plan no longer offered)."""
     if plan.is_active and not data.get("is_active", True):
         active = repository.count_active_subscriptions_for_plan(plan)
         if active:
@@ -80,7 +80,7 @@ def subscription_list_for_user(user):
 
 
 def active_subscription_for_user(user):
-    """Abonamentul activ al clientului (cu planul), sau None."""
+    """The client's active subscription (with the plan), or None."""
     return repository.get_active_subscription_for_user(user)
 
 
@@ -93,7 +93,7 @@ def subscription_status_counts():
 
 
 def period_end_for(plan, billing_cycle, start):
-    """Sfârșitul perioadei: planul gratuit nu expiră, cel plătit ține o lună sau un an."""
+    """End of the period: the free plan never expires, a paid one lasts a month or a year."""
     if plan.is_free:
         return None
     return start + PERIOD_LENGTH[billing_cycle]
@@ -101,10 +101,10 @@ def period_end_for(plan, billing_cycle, start):
 
 @transaction.atomic
 def subscription_create(user, plan, billing_cycle, start_date=None):
-    """Atribuie un plan unui client.
+    """Assigns a plan to a client.
 
-    Reguli: clientul are cel mult un abonament activ, deci cel vechi se anulează;
-    nu se recreează exact același abonament; perioada se calculează după ciclu.
+    Rules: a client has at most one active subscription, so the old one is cancelled;
+    the exact same subscription is not created again; the period follows the billing cycle.
     """
     start = timezone.now()
     if start_date and start_date != timezone.localdate():
@@ -149,14 +149,14 @@ def invoice_status_counts():
 
 
 def invoice_mark_paid(invoice):
-    """Plata (simulată) a fost confirmată. O factură plătită nu se mai modifică."""
+    """The (simulated) payment was confirmed. A paid invoice never changes again."""
     if invoice.status == Invoice.Status.PAID:
         raise ValidationError(f"Factura {invoice.number} este deja plătită.")
     return repository.update_invoice(invoice, status=Invoice.Status.PAID, paid_at=timezone.now())
 
 
 def invoice_mark_failed(invoice):
-    """Plata a eșuat. Se poate marca doar o factură în așteptare."""
+    """The payment failed. Only a pending invoice can be marked."""
     if invoice.status != Invoice.Status.PENDING:
         raise ValidationError(f"Doar o factură în așteptare poate fi marcată ca eșuată ({invoice.number} este {invoice.get_status_display().lower()}).")
     return repository.update_invoice(invoice, status=Invoice.Status.FAILED, paid_at=None)
@@ -169,7 +169,7 @@ def active_subscription_count():
 
 
 def monthly_recurring_revenue():
-    """MRR: venitul lunar din abonamentele active (cele anuale contează cu 1/12 din preț)."""
+    """MRR: monthly revenue from active subscriptions (yearly ones count with 1/12 of the price)."""
     total = Decimal("0")
     for subscription in repository.get_active_subscriptions():
         if subscription.billing_cycle == BillingCycle.YEARLY:

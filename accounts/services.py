@@ -1,4 +1,4 @@
-"""Logica de business pentru User. Accesul la date se face prin repository.py."""
+"""Business logic for User. Data access goes through repository.py."""
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
 
@@ -11,7 +11,7 @@ STATUS_FILTERS = {"active": True, "inactive": False}
 
 
 def client_list(search=None, status=None):
-    """Clienții, cu căutare după email / nume și filtru activ / inactiv."""
+    """Clients, with search by email / name and an active / inactive filter."""
     return repository.get_clients(search=(search or "").strip() or None, is_active=STATUS_FILTERS.get(status))
 
 
@@ -20,9 +20,9 @@ def client_get(pk):
 
 
 def client_set_active(user, is_active):
-    """Activează / dezactivează contul unui client. Un cont inactiv nu se mai poate autentifica.
+    """Activates / deactivates a client account. An inactive account can no longer log in.
 
-    Regulă: din back office se gestionează doar clienții, nu conturile de staff.
+    Rule: the back office manages only clients, not staff accounts.
     """
     if user.is_staff:
         raise ValidationError("Conturile de staff nu se gestionează de aici.")

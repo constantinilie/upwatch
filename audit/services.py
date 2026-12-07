@@ -1,4 +1,4 @@
-"""Logica pentru jurnalul de audit. Jurnalul se citește din back office, nu se modifică."""
+"""Logic for the audit log. The back office reads the log; it never changes it."""
 from . import repository
 
 

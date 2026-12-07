@@ -1,4 +1,4 @@
-"""Serializerele pentru autentificare (login JWT și clientul curent)."""
+"""Serializers for authentication (JWT login and the current client)."""
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
@@ -9,12 +9,12 @@ from billing import services as billing_services
 
 
 class ClientTokenObtainPairSerializer(TokenObtainPairSerializer):
-    """Login cu email + parolă → {access, refresh}; conturile de staff nu primesc token."""
+    """Login with email + password → {access, refresh}; staff accounts get no token."""
 
     def validate(self, attrs):
         # Emails are stored lowercase (see RegisterSerializer), so Ana@x.ro must log in as ana@x.ro.
         attrs[self.username_field] = attrs[self.username_field].strip().lower()
-        data = super().validate(attrs)  # verifică emailul, parola și contul activ; setează self.user
+        data = super().validate(attrs)  # checks the email, the password and that the account is active; sets self.user
         if self.user.is_staff:
             raise exceptions.AuthenticationFailed(
                 "Conturile de staff nu au acces la API. Folosește back office-ul.", code="staff_not_allowed"
@@ -23,7 +23,7 @@ class ClientTokenObtainPairSerializer(TokenObtainPairSerializer):
 
 
 class MeSerializer(serializers.Serializer):
-    """Clientul autentificat și planul abonamentului activ (null dacă nu are abonament activ)."""
+    """The authenticated client and the plan of their active subscription (null without one)."""
 
     id = serializers.IntegerField()
     email = serializers.EmailField()

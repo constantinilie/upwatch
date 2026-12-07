@@ -1,4 +1,4 @@
-"""Rutele API-ului, câte un subfolder pentru fiecare entitate (montate sub /api/v1/ în config/urls.py)."""
+"""API routes, one subfolder per entity (mounted under /api/v1/ in config/urls.py)."""
 from django.urls import include, path
 
 app_name = "api"

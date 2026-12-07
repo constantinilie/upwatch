@@ -4,7 +4,7 @@ from django.utils import timezone
 
 
 class AlertChannel(models.Model):
-    """Destinație pentru alerte: o adresă de email sau un URL de webhook."""
+    """Where alerts go: an email address or a webhook URL."""
 
     class Type(models.TextChoices):
         EMAIL = "email", "Email"
@@ -13,7 +13,7 @@ class AlertChannel(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="alert_channels")
     name = models.CharField(max_length=100)
     channel_type = models.CharField(max_length=10, choices=Type.choices, default=Type.EMAIL)
-    target = models.CharField(max_length=500)  # adresa de email sau URL-ul webhook-ului
+    target = models.CharField(max_length=500)  # email address or webhook URL
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -25,7 +25,7 @@ class AlertChannel(models.Model):
 
 
 class MonitorAlertChannel(models.Model):
-    """Tabela de legătură M:N între Monitor și AlertChannel."""
+    """M:N link table between Monitor and AlertChannel."""
 
     monitor = models.ForeignKey("monitoring.Monitor", on_delete=models.CASCADE)
     alert_channel = models.ForeignKey(AlertChannel, on_delete=models.CASCADE)
@@ -40,7 +40,7 @@ class MonitorAlertChannel(models.Model):
 
 
 class AlertEvent(models.Model):
-    """O alertă trimisă pe un canal pentru un incident."""
+    """An alert sent on a channel for an incident."""
 
     class EventType(models.TextChoices):
         DOWN = "down", "Down"

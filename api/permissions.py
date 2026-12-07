@@ -2,7 +2,7 @@ from rest_framework.permissions import BasePermission
 
 
 class IsClient(BasePermission):
-    """Doar clienții (conturi active, care nu sunt staff) folosesc API-ul; staff-ul are back office-ul."""
+    """Only clients (active, non-staff accounts) use the API; staff have the back office."""
 
     message = "API-ul este disponibil doar pentru clienți."
 

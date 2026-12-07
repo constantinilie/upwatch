@@ -1,6 +1,6 @@
-"""Logica de business pentru monitoring. Accesul la date se face prin repository.py.
+"""Business logic for monitoring. Data access goes through repository.py.
 
-Aici intră regulile aplicației (ex. pauza unui monitor, limitele de monitoare din planul clientului).
+The application rules live here (e.g. pausing a monitor, the monitor limits of the client's plan).
 """
 from django.core.exceptions import ValidationError
 
@@ -13,26 +13,26 @@ from .models import Incident, Monitor
 # ---------------------------------------------------------------- Monitor
 
 def monitor_list(status=None, search=None):
-    """Index: monitoarele, opțional filtrate după status și căutare (nume, URL, email proprietar)."""
+    """Index: monitors, optionally filtered by status and search (name, URL, owner email)."""
     if status not in Monitor.Status.values:
         status = None
     return repository.get_all(status, (search or "").strip() or None)
 
 
 def monitor_list_for_user(user, status=None, search=None):
-    """Monitoarele unui client (pagina clientului din back office, API-ul clientului)."""
+    """A client's monitors (back office client page, client API)."""
     if status not in Monitor.Status.values:
         status = None
     return repository.get_by_user(user, status, (search or "").strip() or None)
 
 
 def monitor_get(pk):
-    """Details / Edit: un monitor după id, sau None."""
+    """Details / Edit: a monitor by id, or None."""
     return repository.get_by_id(pk)
 
 
 def monitor_get_for_user(pk, user):
-    """Un monitor al clientului după id, sau None (inclusiv dacă monitorul e al altui client)."""
+    """One of the client's monitors by id, or None (also when it belongs to another client)."""
     return repository.get_by_id_for_user(pk, user)
 
 
@@ -47,7 +47,7 @@ def monitor_update(monitor, data):
 
 
 def _active_plan(user):
-    """Planul abonamentului activ al clientului; fără abonament activ nu poate crea / modifica monitoare."""
+    """The plan of the client's active subscription; without one the client cannot create / edit monitors."""
     subscription = billing_services.active_subscription_for_user(user)
     if subscription is None:
         raise ValidationError("Nu ai un abonament activ. Alege un plan ca să poți adăuga monitoare.")
@@ -61,9 +61,9 @@ def _check_interval(plan, interval_sec):
 
 
 def monitor_create_for_user(user, data):
-    """Create din API-ul clientului: proprietarul e clientul, iar limitele vin din planul lui.
+    """Create from the client API: the owner is the client and the limits come from their plan.
 
-    Reguli: abonament activ, cel mult plan.max_monitors monitoare, interval >= plan.min_check_interval_sec.
+    Rules: an active subscription, at most plan.max_monitors monitors, interval >= plan.min_check_interval_sec.
     """
     plan = _active_plan(user)
     if repository.count_by_user(user) >= plan.max_monitors:
@@ -75,16 +75,16 @@ def monitor_create_for_user(user, data):
 
 
 def monitor_update_for_user(monitor, data):
-    """Update din API-ul clientului: aceleași reguli de interval ca la creare."""
+    """Update from the client API: the same interval rules as on create."""
     plan = _active_plan(monitor.user)
     _check_interval(plan, data.get("interval_sec", monitor.interval_sec))
     return repository.update(monitor, data)
 
 
 def monitor_set_active(monitor, is_active):
-    """Pune pe pauză / reactivează un monitor (ex. un monitor abuziv sau care țintește un site greșit).
+    """Pauses / resumes a monitor (e.g. an abusive one or one that targets the wrong site).
 
-    Un monitor pe pauză nu mai e verificat; la reactivare starea redevine „în așteptare” până la prima verificare.
+    A paused monitor is no longer checked; when resumed its status goes back to "pending" until the first check.
     """
     if monitor.is_active == is_active:
         state = "activ" if is_active else "pe pauză"

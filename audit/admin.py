@@ -10,7 +10,7 @@ class AuditLogAdmin(admin.ModelAdmin):
     search_fields = ["action", "entity_id", "user__email"]
     date_hierarchy = "created_at"
 
-    # jurnalul e doar pentru citire
+    # the log is read-only
     def has_add_permission(self, request):
         return False
 

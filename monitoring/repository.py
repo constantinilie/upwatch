@@ -1,6 +1,6 @@
-"""Nivelul de acces la date pentru monitoring (echivalent NivelAccesDate / MonitorAccessor).
+"""Data access layer for monitoring (like NivelAccesDate / MonitorAccessor).
 
-Singurul loc care face query-uri pe Monitor și Incident prin ORM. Fără reguli de business.
+The only place that queries Monitor and Incident through the ORM. No business rules.
 """
 from django.db.models import Count, Q
 from django.utils import timezone
@@ -20,7 +20,7 @@ def _with_details():
 
 
 def get_all(status=None, search=None):
-    """Monitoarele, cu proprietarul și numărul de incidente; opțional filtrate după status / căutare."""
+    """Monitors, with the owner and incident count; optionally filtered by status / search."""
     monitors = _with_details()
     if status:
         monitors = monitors.filter(status=status)
@@ -32,7 +32,7 @@ def get_all(status=None, search=None):
 
 
 def get_by_user(user, status=None, search=None):
-    """Monitoarele unui client; opțional filtrate după status / căutare (nume, URL)."""
+    """A client's monitors; optionally filtered by status / search (name, URL)."""
     monitors = _with_details().filter(user=user)
     if status:
         monitors = monitors.filter(status=status)
@@ -42,22 +42,22 @@ def get_by_user(user, status=None, search=None):
 
 
 def get_by_id(pk):
-    """Un monitor după id, sau None dacă nu există."""
+    """A monitor by id, or None if it does not exist."""
     return _with_details().filter(pk=pk).first()
 
 
 def get_by_id_for_user(pk, user):
-    """Un monitor după id, doar dacă aparține clientului; altfel None."""
+    """A monitor by id, only if it belongs to the client; otherwise None."""
     return _with_details().filter(pk=pk, user=user).first()
 
 
 def add(data):
-    """Adaugă un monitor nou (AddEntity)."""
+    """Adds a new monitor (AddEntity)."""
     return Monitor.objects.create(**data)
 
 
 def update(monitor, data):
-    """Actualizează un monitor existent (UpdateEntity)."""
+    """Updates an existing monitor (UpdateEntity)."""
     for field, value in data.items():
         setattr(monitor, field, value)
     monitor.save()
@@ -95,11 +95,11 @@ def count_monitors_by_status():
 # ---------------------------------------------------------------- Incident
 
 def get_incidents(status=None):
-    """Incidentele, cu monitorul și proprietarul lui (select_related pe FK-uri); cele în desfășurare primele."""
+    """Incidents, with the monitor and its owner (select_related on the FKs); ongoing ones first."""
     incidents = Incident.objects.select_related("monitor__user")
     if status:
         incidents = incidents.filter(status=status)
-    return incidents.order_by("status", "-started_at")  # "ongoing" < "resolved" alfabetic
+    return incidents.order_by("status", "-started_at")  # "ongoing" < "resolved" alphabetically
 
 
 def get_incidents_for_monitor(monitor):

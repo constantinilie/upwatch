@@ -1,4 +1,4 @@
-"""ViewModel-urile back office-ului (formularele pentru Create / Edit)."""
+"""Back office ViewModels (the Create / Edit forms)."""
 from django import forms
 from django.utils import timezone
 
@@ -9,14 +9,14 @@ from monitoring.models import Monitor
 
 
 class BootstrapFormMixin:
-    """Pune clasele Bootstrap pe widget-uri, ca să nu le declarăm la fiecare câmp."""
+    """Adds the Bootstrap classes to widgets, so no field has to declare them."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         for field in self.fields.values():
             widget = field.widget
             if isinstance(widget, forms.CheckboxSelectMultiple):
-                continue  # bifele sunt randate individual în template
+                continue  # checkboxes are rendered one by one in the template
             if isinstance(widget, forms.CheckboxInput):
                 widget.attrs.setdefault("class", "form-check-input")
             elif isinstance(widget, forms.Select):
@@ -26,7 +26,7 @@ class BootstrapFormMixin:
 
 
 class PlanForm(BootstrapFormMixin, forms.ModelForm):
-    """ViewModel pentru plan: datele planului + feature-urile incluse (tabela PlanFeature)."""
+    """ViewModel for a plan: the plan data + the included features (PlanFeature table)."""
 
     features = forms.ModelMultipleChoiceField(
         queryset=Feature.objects.order_by("code"),
@@ -75,7 +75,7 @@ class PlanForm(BootstrapFormMixin, forms.ModelForm):
 
 
 class FeatureForm(BootstrapFormMixin, forms.ModelForm):
-    """ViewModel pentru feature."""
+    """ViewModel for a feature."""
 
     class Meta:
         model = Feature
@@ -100,11 +100,11 @@ class PlanChoiceField(forms.ModelChoiceField):
 
 
 class SubscriptionForm(BootstrapFormMixin, forms.Form):
-    """ViewModel pentru abonament (echivalent CarViewModel): combină date din 3 tabele.
+    """ViewModel for a subscription (like CarViewModel): combines data from 3 tables.
 
-    - clientul        → accounts_user      (cheie străină Subscription.user)
-    - planul          → billing_plan       (cheie străină Subscription.plan)
-    - ciclul și data  → billing_subscription
+    - the client      → accounts_user      (foreign key Subscription.user)
+    - the plan        → billing_plan       (foreign key Subscription.plan)
+    - cycle and date  → billing_subscription
     """
 
     user = ClientChoiceField(queryset=None, label="Client", empty_label="— alege clientul —")
@@ -119,7 +119,7 @@ class SubscriptionForm(BootstrapFormMixin, forms.Form):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # listele de selecție vin tot prin servicii, nu direct din ORM
+        # select lists also come through services, not straight from the ORM
         self.fields["user"].queryset = account_services.active_client_list()
         self.fields["plan"].queryset = billing_services.active_plan_list()
 
@@ -128,12 +128,12 @@ MIN_INTERVAL_SEC = 30
 
 
 class MonitorForm(BootstrapFormMixin, forms.ModelForm):
-    """ViewModel-ul pentru Create / Edit monitor (echivalent MonitorViewModel din ASP.NET MVC).
+    """ViewModel for Create / Edit monitor (like a MonitorViewModel in ASP.NET MVC).
 
-    Câmpurile, tipurile și validările sunt preluate din modelul Monitor:
-    casete text (name, url, keyword, interval_sec), liste de selecție (monitor_type, http_method, user)
-    și checkbox (is_active). Constrângerile modelului (ex. keyword obligatoriu pentru tipul keyword)
-    sunt verificate la form.is_valid().
+    Fields, types and validation come from the Monitor model:
+    text boxes (name, url, keyword, interval_sec), select lists (monitor_type, http_method, user)
+    and a checkbox (is_active). Model constraints (e.g. keyword required for the keyword type)
+    are checked by form.is_valid().
     """
 
     class Meta:
@@ -159,12 +159,12 @@ class MonitorForm(BootstrapFormMixin, forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # proprietarul poate fi doar un client (nu un cont de staff); lista vine prin servicii
+        # the owner can only be a client (not a staff account); the list comes through services
         self.fields["user"].queryset = account_services.all_client_list()
         self.fields["user"].empty_label = "— alege clientul —"
 
     def clean_interval_sec(self):
-        # timeout_sec nu e în formular, deci constrângerea timeout < interval din model nu se verifică aici
+        # timeout_sec is not in the form, so the model's timeout < interval constraint is not checked here
         interval = self.cleaned_data["interval_sec"]
         if interval < MIN_INTERVAL_SEC:
             raise forms.ValidationError(f"Intervalul minim este {MIN_INTERVAL_SEC} de secunde.")
@@ -172,7 +172,7 @@ class MonitorForm(BootstrapFormMixin, forms.ModelForm):
 
     def clean(self):
         cleaned = super().clean()
-        # mesaj clar pe câmp; altfel apare mesajul generic al constrângerii din model
+        # a clear message on the field; otherwise the model constraint's generic message shows
         if cleaned.get("monitor_type") == Monitor.Type.KEYWORD and not cleaned.get("keyword"):
             self.add_error("keyword", "Completează keyword-ul pentru un monitor de tip Keyword.")
         return cleaned

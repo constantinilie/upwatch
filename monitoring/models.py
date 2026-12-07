@@ -5,7 +5,7 @@ from django.utils import timezone
 
 
 class Monitor(models.Model):
-    """Ținta monitorizată: URL, tip, interval și starea curentă."""
+    """The monitored target: URL, type, interval and current status."""
 
     class Type(models.TextChoices):
         HTTP = "http", "HTTP"
@@ -29,7 +29,7 @@ class Monitor(models.Model):
     url = models.URLField(max_length=500)
     http_method = models.CharField(max_length=7, choices=Method.choices, default=Method.GET)
     expected_status_code = models.PositiveSmallIntegerField(default=200)
-    keyword = models.CharField(max_length=200, blank=True)  # doar pentru tipul keyword
+    keyword = models.CharField(max_length=200, blank=True)  # only for the keyword type
     request_headers = models.JSONField(default=dict, blank=True)
     interval_sec = models.PositiveIntegerField(default=300)
     timeout_sec = models.PositiveIntegerField(default=10)
@@ -50,7 +50,7 @@ class Monitor(models.Model):
     class Meta:
         ordering = ["name"]
         indexes = [
-            # folosit de scheduler pentru a găsi monitoarele de verificat
+            # used by the scheduler to find the monitors due for a check
             models.Index(fields=["is_active", "last_checked_at"], name="monitor_due_idx"),
         ]
         constraints = [
@@ -66,7 +66,7 @@ class Monitor(models.Model):
 
 
 class CheckResult(models.Model):
-    """Rezultatul unei singure verificări a unui monitor."""
+    """The result of a single check of a monitor."""
 
     monitor = models.ForeignKey(Monitor, on_delete=models.CASCADE, related_name="check_results")
     checked_at = models.DateTimeField(default=timezone.now)
@@ -86,7 +86,7 @@ class CheckResult(models.Model):
 
 
 class Incident(models.Model):
-    """Perioadă de nefuncționare: începe la up→down, se închide la down→up."""
+    """A downtime period: opens on up→down, closes on down→up."""
 
     class Status(models.TextChoices):
         ONGOING = "ongoing", "În desfășurare"

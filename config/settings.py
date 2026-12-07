@@ -151,8 +151,8 @@ CORS_ALLOWED_ORIGINS = ["http://localhost:5173", "http://localhost:3000"]
 
 
 # Django REST Framework
-# API-ul e pentru clienți: autentificare cu JWT (header "Authorization: Bearer <access>"),
-# iar implicit fiecare endpoint cere un client autentificat (login-ul și refresh-ul suprascriu asta).
+# The API is for clients: JWT authentication (header "Authorization: Bearer <access>"),
+# and by default every endpoint requires an authenticated client (login and refresh override this).
 
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
@@ -175,5 +175,5 @@ SIMPLE_JWT = {
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     "AUTH_HEADER_TYPES": ("Bearer",),
     "UPDATE_LAST_LOGIN": True,
-    # SIGNING_KEY implicit = SECRET_KEY din .env
+    # SIGNING_KEY defaults to SECRET_KEY from .env
 }

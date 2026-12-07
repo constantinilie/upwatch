@@ -1,4 +1,4 @@
-"""Nivelul de acces la date pentru paginile de status. Singurul loc care face query-uri pe StatusPage prin ORM."""
+"""Data access layer for status pages. The only place that queries StatusPage through the ORM."""
 from django.db.models import Count, Prefetch, Q
 
 from .models import StatusPage, StatusPageMonitor
@@ -15,7 +15,7 @@ def get_all():
 
 
 def get_by_id(pk):
-    """O pagină, cu monitoarele ei (în ordinea de afișare) și proprietarul fiecărui monitor."""
+    """A page, with its monitors (in display order) and each monitor's owner."""
     entries = (
         StatusPageMonitor.objects.filter(monitor__is_deleted=False).select_related("monitor").order_by("sort_order")
     )

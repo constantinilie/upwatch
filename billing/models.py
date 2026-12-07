@@ -10,7 +10,7 @@ class BillingCycle(models.TextChoices):
 
 
 class Feature(models.Model):
-    """Funcționalitate activabilă per plan (feature flag), ex. webhook_alerts."""
+    """A capability enabled per plan (feature flag), e.g. webhook_alerts."""
 
     code = models.CharField(max_length=50, unique=True)
     name = models.CharField(max_length=100)
@@ -24,7 +24,7 @@ class Feature(models.Model):
 
 
 class Plan(models.Model):
-    """Free / Pro / Business: prețuri și limite."""
+    """Free / Pro / Business: prices and limits."""
 
     code = models.CharField(max_length=20, unique=True)
     name = models.CharField(max_length=50)
@@ -63,7 +63,7 @@ class Plan(models.Model):
 
 
 class PlanFeature(models.Model):
-    """Tabela de legătură M:N între Plan și Feature."""
+    """M:N link table between Plan and Feature."""
 
     plan = models.ForeignKey(Plan, on_delete=models.CASCADE)
     feature = models.ForeignKey(Feature, on_delete=models.CASCADE)
@@ -78,7 +78,7 @@ class PlanFeature(models.Model):
 
 
 class Subscription(models.Model):
-    """Abonamentul unui utilizator la un plan. Maxim unul activ per utilizator."""
+    """A user's subscription to a plan. At most one active per user."""
 
     class Status(models.TextChoices):
         ACTIVE = "active", "Activ"
@@ -90,7 +90,7 @@ class Subscription(models.Model):
     billing_cycle = models.CharField(max_length=10, choices=BillingCycle.choices, default=BillingCycle.MONTHLY)
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.ACTIVE)
     current_period_start = models.DateTimeField(default=timezone.now)
-    current_period_end = models.DateTimeField(null=True, blank=True)  # NULL pentru planul Free
+    current_period_end = models.DateTimeField(null=True, blank=True)  # NULL for the Free plan
     cancel_at_period_end = models.BooleanField(default=False)
     canceled_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -114,7 +114,7 @@ class Subscription(models.Model):
 
 
 class Invoice(models.Model):
-    """Factură simulată, emisă la upgrade sau reînnoire."""
+    """A simulated invoice, issued on upgrade or renewal."""
 
     class Status(models.TextChoices):
         PENDING = "pending", "În așteptare"
@@ -123,14 +123,14 @@ class Invoice(models.Model):
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="invoices")
     subscription = models.ForeignKey(Subscription, on_delete=models.PROTECT, related_name="invoices")
-    number = models.CharField(max_length=20, unique=True)  # ex. INV-2026-000123
+    number = models.CharField(max_length=20, unique=True)  # e.g. INV-2026-000123
     amount = models.DecimalField(max_digits=8, decimal_places=2)
     currency = models.CharField(max_length=3, default="EUR")
     status = models.CharField(max_length=10, choices=Status.choices, default=Status.PENDING)
     billing_cycle = models.CharField(max_length=10, choices=BillingCycle.choices)
     period_start = models.DateTimeField()
     period_end = models.DateTimeField()
-    card_last4 = models.CharField(max_length=4, blank=True)  # simulat, ex. 4242
+    card_last4 = models.CharField(max_length=4, blank=True)  # simulated, e.g. 4242
     issued_at = models.DateTimeField(default=timezone.now)
     paid_at = models.DateTimeField(null=True, blank=True)
 

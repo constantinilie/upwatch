@@ -1,4 +1,4 @@
-"""Controllerele pentru autentificare. Tokenurile sunt JWT (vezi SIMPLE_JWT în settings)."""
+"""Authentication controllers. Tokens are JWT (see SIMPLE_JWT in settings)."""
 from django.core.exceptions import ValidationError
 from rest_framework import serializers, status
 from rest_framework.permissions import AllowAny
@@ -19,7 +19,7 @@ class LoginAPIView(TokenObtainPairView):
 
 
 class MeAPIView(APIView):
-    """GET /api/v1/auth/me/  clientul din token și planul lui."""
+    """GET /api/v1/auth/me/  the client from the token and their plan."""
 
     def get(self, request):
         return Response(MeSerializer(request.user).data)

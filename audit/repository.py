@@ -1,4 +1,4 @@
-"""Nivelul de acces la date pentru jurnalul de audit (doar citire)."""
+"""Data access layer for the audit log (read-only)."""
 from .models import AuditLog
 
 
@@ -12,5 +12,5 @@ def get_entries(action=None, search=None):
 
 
 def get_actions():
-    """Acțiunile distincte din jurnal, pentru filtru."""
+    """The distinct actions in the log, for the filter."""
     return AuditLog.objects.order_by("action").values_list("action", flat=True).distinct()

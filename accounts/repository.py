@@ -1,4 +1,4 @@
-"""Nivelul de acces la date pentru User. Singurul loc care face query-uri pe User prin ORM."""
+"""Data access layer for User. The only place that queries User through the ORM."""
 from django.db.models import Count, Prefetch, Q
 
 from billing.models import Subscription
@@ -7,9 +7,9 @@ from .models import User
 
 
 def _clients_with_details():
-    """Clienții (non-staff), cu numărul de monitoare și abonamentul activ încărcat dinainte.
+    """Clients (non-staff), with their monitor count and the active subscription preloaded.
 
-    prefetch_related: un client are mai multe abonamente; păstrăm doar pe cel activ în `active_subscriptions`.
+    prefetch_related: a client has several subscriptions; only the active one is kept in `active_subscriptions`.
     """
     active = Subscription.objects.filter(status=Subscription.Status.ACTIVE).select_related("plan")
     return (
@@ -42,17 +42,17 @@ def set_active(user, is_active):
 
 
 def count_clients():
-    """Numărul de clienți (utilizatori care nu sunt staff)."""
+    """Number of clients (users who are not staff)."""
     return User.objects.filter(is_staff=False).count()
 
 
 def get_all_clients():
-    """Toți clienții (non-staff), pentru liste de selecție unde contează și cei dezactivați."""
+    """All clients (non-staff), for select lists where deactivated ones matter too."""
     return User.objects.filter(is_staff=False).order_by("email")
 
 
 def get_active_clients():
-    """Clienții activi (non-staff), pentru liste de selecție."""
+    """Active clients (non-staff), for select lists."""
     return User.objects.filter(is_staff=False, is_active=True).order_by("email")
 
 
