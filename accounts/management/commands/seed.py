@@ -38,21 +38,21 @@ FEATURES = [
 PLANS = [
     {
         "code": "free", "name": "Free", "description": "Pentru proiecte personale.",
-        "price_monthly": Decimal("0"), "price_yearly": Decimal("0"), "monthly_credits": 1000,
+        "price_monthly": Decimal("0"), "price_yearly": Decimal("0"), "monthly_credits": 10000,
         "max_monitors": 5, "min_check_interval_sec": 300, "max_status_pages": 1,
         "max_alert_channels": 1, "log_retention_days": 7, "sort_order": 1,
         "features": [],
     },
     {
         "code": "pro", "name": "Pro", "description": "Pentru freelanceri și echipe mici.",
-        "price_monthly": Decimal("9.00"), "price_yearly": Decimal("90.00"), "monthly_credits": 20000,
+        "price_monthly": Decimal("9.00"), "price_yearly": Decimal("90.00"), "monthly_credits": 200000,
         "max_monitors": 50, "min_check_interval_sec": 60, "max_status_pages": 5,
         "max_alert_channels": 10, "log_retention_days": 90, "sort_order": 2,
         "features": ["keyword_monitoring", "ssl_monitoring", "webhook_alerts"],
     },
     {
         "code": "business", "name": "Business", "description": "Pentru companii.",
-        "price_monthly": Decimal("29.00"), "price_yearly": Decimal("290.00"), "monthly_credits": 100000,
+        "price_monthly": Decimal("29.00"), "price_yearly": Decimal("290.00"), "monthly_credits": 1000000,
         "max_monitors": 200, "min_check_interval_sec": 30, "max_status_pages": 20,
         "max_alert_channels": 50, "log_retention_days": 365, "sort_order": 3,
         "features": ["keyword_monitoring", "ssl_monitoring", "webhook_alerts", "custom_domain", "remove_branding"],
@@ -60,13 +60,13 @@ PLANS = [
 ]
 
 CREDIT_PACKS = [
-    {"name": "Pachet S", "credits": 5000, "price": Decimal("3.00"), "sort_order": 1},
-    {"name": "Pachet M", "credits": 20000, "price": Decimal("10.00"), "sort_order": 2},
-    {"name": "Pachet L", "credits": 100000, "price": Decimal("40.00"), "sort_order": 3},
+    {"name": "Pachet S", "credits": 10000, "price": Decimal("3.00"), "sort_order": 1},
+    {"name": "Pachet M", "credits": 50000, "price": Decimal("10.00"), "sort_order": 2},
+    {"name": "Pachet L", "credits": 250000, "price": Decimal("40.00"), "sort_order": 3},
 ]
 
 # Credits each client already spent this month; andrei has nothing left (shows the "out of credits" case).
-CREDITS_SPENT = {"ana": 6400, "mihai": 350, "elena": 41000, "andrei": 1000}
+CREDITS_SPENT = {"ana": 64000, "mihai": 3500, "elena": 410000, "andrei": 10000}
 
 # Monitors per user. "incidents": (how many hours ago it started, duration in minutes; None = still ongoing)
 MONITORS = {
