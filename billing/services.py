@@ -1,25 +1,36 @@
 """Business logic for billing. Data access goes through the injected BillingRepository."""
+import logging
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
-from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
 from .models import BillingCycle, Invoice, Subscription
 
+logger = logging.getLogger(__name__)
+
 DEFAULT_PLAN_CODE = "free"
 PLAN_CATALOG_CACHE_KEY = "billing:plan_catalog"
-PLAN_CATALOG_CACHE_SECONDS = 10 * 60
+SUBSCRIPTION_CACHE_PREFIX = "billing:active_subscription"
 PERIOD_LENGTH = {BillingCycle.MONTHLY: timedelta(days=30), BillingCycle.YEARLY: timedelta(days=365)}
 
 
 class BillingService:
-    def __init__(self, repository, credit_service, monitor_repository):
+    def __init__(self, repository, credit_service, monitor_repository, cache):
         self.repository = repository
         self.credit_service = credit_service
         self.monitor_repository = monitor_repository  # for the downgrade rule (monitor count)
+        self.cache = cache
+
+    def _clear_plan_cache(self):
+        """Plans appear in the catalog and inside every cached subscription."""
+        self.cache.remove(PLAN_CATALOG_CACHE_KEY)
+        self.cache.remove_by_prefix(SUBSCRIPTION_CACHE_PREFIX)
+
+    def _clear_subscription_cache(self, user):
+        self.cache.remove(self.cache.key(SUBSCRIPTION_CACHE_PREFIX, user.pk))
 
     # ---------------------------------------------------------------- Plan
 
@@ -31,7 +42,8 @@ class BillingService:
 
     def plan_create(self, data):
         plan = self.repository.add_plan(data)
-        cache.delete(PLAN_CATALOG_CACHE_KEY)
+        self._clear_plan_cache()
+        logger.info("Plan created: %s (id %s)", plan.code, plan.pk)
         return plan
 
     def plan_update(self, plan, data):
@@ -43,7 +55,8 @@ class BillingService:
                     f"Planul nu poate fi dezactivat: are {active} abonamente active.", code="plan_in_use"
                 )
         plan = self.repository.update_plan(plan, data)
-        cache.delete(PLAN_CATALOG_CACHE_KEY)
+        self._clear_plan_cache()
+        logger.info("Plan updated: %s (id %s)", plan.code, plan.pk)
         return plan
 
     def plan_has_feature(self, plan, code):
@@ -61,26 +74,25 @@ class BillingService:
         Cached for 10 minutes (every client page asks for it, but it changes only when staff edit the
         catalog); plan and feature edits clear the cache, so a change shows up right away.
         """
-        catalog = cache.get(PLAN_CATALOG_CACHE_KEY)
-        if catalog is None:
-            catalog = [
-                {
-                    "id": plan.pk,
-                    "code": plan.code,
-                    "name": plan.name,
-                    "description": plan.description,
-                    "price_monthly": str(plan.price_monthly),
-                    "price_yearly": str(plan.price_yearly),
-                    "currency": plan.currency,
-                    "monthly_credits": plan.monthly_credits,
-                    "max_monitors": plan.max_monitors,
-                    "min_check_interval_sec": plan.min_check_interval_sec,
-                    "features": [{"code": f.code, "name": f.name} for f in plan.features.all()],
-                }
-                for plan in self.repository.get_active_plans()
-            ]
-            cache.set(PLAN_CATALOG_CACHE_KEY, catalog, PLAN_CATALOG_CACHE_SECONDS)
-        return catalog
+        return self.cache.get_or_set(PLAN_CATALOG_CACHE_KEY, self._load_plan_catalog)
+
+    def _load_plan_catalog(self):
+        return [
+            {
+                "id": plan.pk,
+                "code": plan.code,
+                "name": plan.name,
+                "description": plan.description,
+                "price_monthly": str(plan.price_monthly),
+                "price_yearly": str(plan.price_yearly),
+                "currency": plan.currency,
+                "monthly_credits": plan.monthly_credits,
+                "max_monitors": plan.max_monitors,
+                "min_check_interval_sec": plan.min_check_interval_sec,
+                "features": [{"code": f.code, "name": f.name} for f in plan.features.all()],
+            }
+            for plan in self.repository.get_active_plans()
+        ]
 
     def default_plan(self):
         """The plan every new client starts on (Free). None if it was deleted or deactivated."""
@@ -95,11 +107,14 @@ class BillingService:
         return self.repository.get_feature_by_id(pk)
 
     def feature_create(self, data):
-        return self.repository.add_feature(data)
+        feature = self.repository.add_feature(data)
+        logger.info("Feature created: %s (id %s)", feature.code, feature.pk)
+        return feature
 
     def feature_update(self, feature, data):
         feature = self.repository.update_feature(feature, data)
-        cache.delete(PLAN_CATALOG_CACHE_KEY)  # feature names appear in the cached plan catalog
+        self._clear_plan_cache()  # feature names appear in the cached plan catalog
+        logger.info("Feature updated: %s (id %s)", feature.code, feature.pk)
         return feature
 
     # ---------------------------------------------------------------- Subscription
@@ -114,8 +129,11 @@ class BillingService:
         return self.repository.get_subscriptions_for_user(user)
 
     def active_subscription_for_user(self, user):
-        """The client's active subscription (with the plan), or None."""
-        return self.repository.get_active_subscription_for_user(user)
+        """The client's active subscription (with the plan), or None. Cached: almost every request asks for it."""
+        return self.cache.get_or_set(
+            self.cache.key(SUBSCRIPTION_CACHE_PREFIX, user.pk),
+            lambda: self.repository.get_active_subscription_for_user(user),
+        )
 
     def subscription_status_counts(self):
         return self.repository.count_subscriptions_by_status()
@@ -143,6 +161,10 @@ class BillingService:
 
         monitor_count = self.monitor_repository.count_by_user(user)
         if monitor_count > plan.max_monitors:
+            logger.warning(
+                "Downgrade blocked: %s has %d monitors, plan %s allows %d",
+                user.email, monitor_count, plan.code, plan.max_monitors,
+            )
             raise ValidationError(
                 f"Planul {plan.name} permite cel mult {plan.max_monitors} monitoare, iar clientul are {monitor_count}. "
                 f"Șterge {monitor_count - plan.max_monitors} monitoare înainte de schimbarea planului."
@@ -177,6 +199,11 @@ class BillingService:
                 period_end=subscription.current_period_end,
             )
         self.credit_service.grant_plan_credits(user, plan, every_time=not plan.is_free)
+        self._clear_subscription_cache(user)
+        logger.info(
+            "Subscription %s: %s -> %s (%s)",
+            subscription.pk, user.email, plan.code, billing_cycle,
+        )
         return subscription
 
     def _issue_paid_invoice(self, user, amount, currency, **fields):
@@ -194,14 +221,18 @@ class BillingService:
             raise ValidationError("Pachetul de credite nu mai este disponibil.")
         invoice = self._issue_paid_invoice(user, pack.price, pack.currency, credit_pack=pack)
         self.credit_service.add_pack_credits(user, pack, invoice)
+        logger.info("Credit pack bought: %s by %s, invoice %s", pack.name, user.email, invoice.number)
         return invoice
 
     def subscription_cancel(self, subscription):
         if subscription.status != Subscription.Status.ACTIVE:
             raise ValidationError("Doar un abonament activ poate fi anulat.")
-        return self.repository.update_subscription(
+        subscription = self.repository.update_subscription(
             subscription, status=Subscription.Status.CANCELED, canceled_at=timezone.now()
         )
+        self._clear_subscription_cache(subscription.user)
+        logger.info("Subscription %s canceled (%s)", subscription.pk, subscription.user.email)
+        return subscription
 
     # ---------------------------------------------------------------- Invoice
 
@@ -223,7 +254,9 @@ class BillingService:
         """The (simulated) payment was confirmed. A paid invoice never changes again."""
         if invoice.status == Invoice.Status.PAID:
             raise ValidationError(f"Factura {invoice.number} este deja plătită.")
-        return self.repository.update_invoice(invoice, status=Invoice.Status.PAID, paid_at=timezone.now())
+        invoice = self.repository.update_invoice(invoice, status=Invoice.Status.PAID, paid_at=timezone.now())
+        logger.info("Invoice %s marked paid", invoice.number)
+        return invoice
 
     def invoice_mark_failed(self, invoice):
         """The payment failed. Only a pending invoice can be marked."""
@@ -232,7 +265,9 @@ class BillingService:
                 f"Doar o factură în așteptare poate fi marcată ca eșuată "
                 f"({invoice.number} este {invoice.get_status_display().lower()})."
             )
-        return self.repository.update_invoice(invoice, status=Invoice.Status.FAILED, paid_at=None)
+        invoice = self.repository.update_invoice(invoice, status=Invoice.Status.FAILED, paid_at=None)
+        logger.warning("Invoice %s marked failed", invoice.number)
+        return invoice
 
     # ---------------------------------------------------------------- Dashboard
 

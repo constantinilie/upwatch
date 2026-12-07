@@ -48,11 +48,15 @@ class MonitorService:
 
     def monitor_create(self, data):
         """Create: `data` = form.cleaned_data."""
-        return self.repository.add(data)
+        monitor = self.repository.add(data)
+        logger.info("Monitor created: %s (id %s) for %s", monitor.url, monitor.pk, monitor.user.email)
+        return monitor
 
     def monitor_update(self, monitor, data):
         """Edit: `data` = form.cleaned_data."""
-        return self.repository.update(monitor, data)
+        monitor = self.repository.update(monitor, data)
+        logger.info("Monitor updated: %s (id %s)", monitor.url, monitor.pk)
+        return monitor
 
     def _active_plan(self, user):
         """The plan of the client's active subscription; without one the client cannot create / edit monitors."""
@@ -90,14 +94,14 @@ class MonitorService:
                 f"Ai atins limita de {plan.max_monitors} monitoare a planului {plan.name}. Alege un plan superior."
             )
         self._check_interval(plan, data.get("interval_sec", Monitor._meta.get_field("interval_sec").default))
-        return self.repository.add({**data, "user": user})
+        return self.monitor_create({**data, "user": user})
 
     def monitor_update_for_user(self, monitor, data):
         """Update from the client API: the same interval and feature rules as on create."""
         plan = self._active_plan(monitor.user)
         self._check_feature(plan, data.get("monitor_type", monitor.monitor_type))
         self._check_interval(plan, data.get("interval_sec", monitor.interval_sec))
-        return self.repository.update(monitor, data)
+        return self.monitor_update(monitor, data)
 
     def monitor_set_active(self, monitor, is_active):
         """Pauses / resumes a monitor (e.g. an abusive one or one that targets the wrong site).
@@ -108,14 +112,18 @@ class MonitorService:
             state = "activ" if is_active else "pe pauză"
             raise ValidationError(f"Monitorul „{monitor.name}” este deja {state}.")
         status = Monitor.Status.PENDING if is_active else Monitor.Status.PAUSED
-        return self.repository.update(monitor, {"is_active": is_active, "status": status})
+        monitor = self.repository.update(monitor, {"is_active": is_active, "status": status})
+        logger.info("Monitor %s (id %s) %s", monitor.url, monitor.pk, "resumed" if is_active else "paused")
+        return monitor
 
     def monitor_delete(self, monitor):
         """Soft delete. A monitor cannot be hard-deleted: incidents, check results, alert events and
         status page entries reference it with CASCADE, so a physical delete would wipe its history."""
         if monitor.is_deleted:
             raise ValidationError(f"Monitorul „{monitor.name}” este deja șters.")
-        return self.repository.soft_delete(monitor)
+        monitor = self.repository.soft_delete(monitor)
+        logger.info("Monitor deleted (soft): %s (id %s)", monitor.url, monitor.pk)
+        return monitor
 
     def estimated_monthly_credits(self, user):
         """What the client's active monitors cost in a month at their current intervals."""

@@ -182,15 +182,46 @@ SIMPLE_JWT = {
 }
 
 
-# Logging: the check engine (monitoring.services) writes one line per run and per up/down change.
+# Cache (Lab 11): used by config.cache.CacheService. File-based instead of in-memory because the web
+# server and the check engine (run_checks) are separate processes: credits spent by one must clear the
+# cached balance seen by the other.
+
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": BASE_DIR / ".cache",
+        "TIMEOUT": 10 * 60,
+    }
+}
+
+
+# Logging (Lab 11): console + logs/upwatch.log, a new file every midnight, the last 14 days kept.
+# Services log their main operations (INFO), refused actions (WARNING) and failures (ERROR, with traceback).
+
+LOG_DIR = BASE_DIR / "logs"
+LOG_DIR.mkdir(exist_ok=True)
+APP_LOGGERS = ["accounts", "api", "billing", "config", "credits", "monitoring"]
 
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {"simple": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"}},
-    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple"}},
+    "handlers": {
+        "console": {"class": "logging.StreamHandler", "formatter": "simple", "level": "INFO"},
+        "file": {
+            "class": "logging.handlers.TimedRotatingFileHandler",
+            "filename": LOG_DIR / "upwatch.log",
+            "when": "midnight",
+            "backupCount": 14,
+            "encoding": "utf-8",
+            "formatter": "simple",
+            # shortcut: on Windows the midnight rotation fails while another process (run_checks) has the file
+            # open; logging goes on in the same file. Give each process its own file if that matters.
+            "delay": True,
+        },
+    },
     "loggers": {
-        "monitoring": {"handlers": ["console"], "level": "INFO"},
-        "credits": {"handlers": ["console"], "level": "INFO"},
+        **{name: {"handlers": ["console", "file"], "level": env("LOG_LEVEL", default="INFO")} for name in APP_LOGGERS},
+        "django.request": {"handlers": ["file"], "level": "ERROR"},  # every 500, with its traceback
     },
 }

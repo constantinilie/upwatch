@@ -12,6 +12,7 @@ import random
 from datetime import timedelta
 from decimal import Decimal
 
+from django.core.cache import cache
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
@@ -146,6 +147,7 @@ class Command(BaseCommand):
         self.seed_status_pages(users, monitors)
         self.seed_audit_logs(users, monitors)
         self.seed_bulk_clients(plans, options["clients"])
+        transaction.on_commit(cache.clear)  # the seed writes through the ORM, bypassing the services that clear the cache
 
         self.stdout.write(self.style.SUCCESS("Seed finalizat:"))
         for model in [Plan, Feature, PlanFeature, CreditPack, CreditTransaction, User, Subscription, Invoice,

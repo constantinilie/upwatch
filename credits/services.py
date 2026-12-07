@@ -5,6 +5,8 @@
 - a client can top up with a credit pack (the purchase itself is in BillingService, it issues the invoice);
 - unused credits roll over to the next month.
 """
+import logging
+
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
@@ -12,6 +14,10 @@ from .models import CHECK_COST, CreditTransaction
 
 SECONDS_PER_MONTH = 30 * 24 * 3600
 TRANSACTION_HISTORY_LIMIT = 100
+ACTIVE_PACKS_CACHE_KEY = "credits:active_packs"
+BALANCE_CACHE_PREFIX = "credits:balance"
+
+logger = logging.getLogger(__name__)
 
 
 def start_of_month(now=None):
@@ -20,13 +26,24 @@ def start_of_month(now=None):
 
 
 class CreditService:
-    def __init__(self, repository):
+    def __init__(self, repository, cache):
         self.repository = repository
+        self.cache = cache
+
+    def _add_transaction(self, user, amount, reason, description, **fields):
+        """Every ledger write goes through here, so the cached balance is always dropped."""
+        transaction_ = self.repository.add_transaction(user, amount, reason, description, **fields)
+        self.cache.remove(self.cache.key(BALANCE_CACHE_PREFIX, user.pk))
+        logger.info("Credits %+d for %s (%s): %s", amount, user.email, reason, description)
+        return transaction_
 
     # ---------------------------------------------------------------- Balance
 
     def balance(self, user):
-        return self.repository.get_balance(user)
+        """SUM over the client's whole ledger; cached because every page and every check run asks for it."""
+        return self.cache.get_or_set(
+            self.cache.key(BALANCE_CACHE_PREFIX, user.pk), lambda: self.repository.get_balance(user)
+        )
 
     def used_this_month(self, user):
         return self.repository.get_spent_since(user, start_of_month())
@@ -56,12 +73,12 @@ class CreditService:
         reason = CreditTransaction.Reason.PLAN_GRANT
         if not every_time and self.repository.has_transaction_since(user, reason, start_of_month()):
             return None
-        return self.repository.add_transaction(
+        return self._add_transaction(
             user, plan.monthly_credits, reason, f"Planul {plan.name} – credite lunare"
         )
 
     def add_pack_credits(self, user, pack, invoice):
-        return self.repository.add_transaction(
+        return self._add_transaction(
             user, pack.credits, CreditTransaction.Reason.PACK_PURCHASE, pack.name, invoice=invoice
         )
 
@@ -71,7 +88,7 @@ class CreditService:
         """Records what a run of checks cost. Rule: the balance never goes below zero."""
         if amount > self.balance(user):
             raise ValidationError("Credite insuficiente.")
-        return self.repository.add_transaction(
+        return self._add_transaction(
             user, -amount, CreditTransaction.Reason.CHECKS, f"{check_count} verificări"
         )
 
@@ -81,20 +98,27 @@ class CreditService:
         return self.repository.get_all_packs()
 
     def active_pack_list(self):
-        return self.repository.get_active_packs()
+        """The packs on offer; cached, a pack change in the back office clears it."""
+        return self.cache.get_or_set(ACTIVE_PACKS_CACHE_KEY, lambda: list(self.repository.get_active_packs()))
 
     def pack_get(self, pk):
         return self.repository.get_pack_by_id(pk)
 
     def pack_create(self, data):
-        return self.repository.add_pack(data)
+        pack = self.repository.add_pack(data)
+        self.cache.remove(ACTIVE_PACKS_CACHE_KEY)
+        logger.info("Credit pack created: %s (id %s)", pack.name, pack.pk)
+        return pack
 
     def pack_update(self, pack, data):
-        return self.repository.update_pack(pack, data)
+        pack = self.repository.update_pack(pack, data)
+        self.cache.remove(ACTIVE_PACKS_CACHE_KEY)
+        logger.info("Credit pack updated: %s (id %s)", pack.name, pack.pk)
+        return pack
 
     def pack_set_active(self, pack, is_active):
         """Logical delete: an inactive pack disappears from the offer; past invoices keep pointing at it."""
         if pack.is_active == is_active:
             state = "activ" if is_active else "retras"
             raise ValidationError(f"Pachetul „{pack.name}” este deja {state}.")
-        return self.repository.update_pack(pack, {"is_active": is_active})
+        return self.pack_update(pack, {"is_active": is_active})

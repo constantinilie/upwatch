@@ -1,8 +1,12 @@
 """Business logic for User. Data access goes through the injected AccountRepository."""
+import logging
+
 from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.db import transaction
 
 from billing.models import BillingCycle
+
+logger = logging.getLogger(__name__)
 
 
 class AccountService:
@@ -28,7 +32,9 @@ class AccountService:
         """
         if user.is_staff:
             raise ValidationError("Conturile de staff nu se gestionează de aici.")
-        return self.repository.set_active(user, is_active)
+        user = self.repository.set_active(user, is_active)
+        logger.info("Client %s %s", user.email, "activated" if is_active else "deactivated")
+        return user
 
     def client_count(self):
         return self.repository.count_clients()
@@ -47,12 +53,15 @@ class AccountService:
         are created in one transaction, so a failure never leaves a client without a plan.
         """
         if self.repository.email_exists(email):
+            logger.info("Registration refused, email already used: %s", email)
             raise ValidationError({"email": "Există deja un cont cu acest email."})
 
         plan = self.billing_service.default_plan()
         if plan is None:
+            logger.critical("Registration impossible: the default plan '%s' is missing or inactive", "free")
             raise ImproperlyConfigured("The default plan is missing or inactive; clients cannot register.")
 
         user = self.repository.add_client(email, password, first_name=first_name, last_name=last_name)
         self.billing_service.subscription_create(user, plan, BillingCycle.MONTHLY)
+        logger.info("Client registered: %s (id %s)", user.email, user.pk)
         return user

@@ -14,6 +14,7 @@ from accounts.repository import AccountRepository
 from accounts.services import AccountService
 from audit.repository import AuditRepository
 from audit.services import AuditService
+from config.cache import CacheService
 from billing.repository import BillingRepository
 from billing.services import BillingService
 from credits.repository import CreditRepository
@@ -37,14 +38,16 @@ class Container(containers.DeclarativeContainer):
     monitor_repository = providers.Singleton(MonitorRepository)
     status_page_repository = providers.Singleton(StatusPageRepository)
     http_checker = providers.Singleton(HttpChecker)
+    cache_service = providers.Singleton(CacheService)  # one cache for the whole process
 
     # Business layer
-    credit_service = providers.Factory(CreditService, repository=credit_repository)
+    credit_service = providers.Factory(CreditService, repository=credit_repository, cache=cache_service)
     billing_service = providers.Factory(
         BillingService,
         repository=billing_repository,
         credit_service=credit_service,
         monitor_repository=monitor_repository,
+        cache=cache_service,
     )
     account_service = providers.Factory(AccountService, repository=account_repository, billing_service=billing_service)
     audit_service = providers.Factory(AuditService, repository=audit_repository)

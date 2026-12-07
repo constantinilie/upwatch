@@ -1,9 +1,13 @@
 """Serializers for authentication (JWT login and the current client)."""
+import logging
+
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from rest_framework import exceptions, serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer, TokenRefreshSerializer
+
+logger = logging.getLogger(__name__)
 
 
 class ClientTokenObtainPairSerializer(TokenObtainPairSerializer):
@@ -12,11 +16,18 @@ class ClientTokenObtainPairSerializer(TokenObtainPairSerializer):
     def validate(self, attrs):
         # Emails are stored lowercase (see RegisterSerializer), so Ana@x.ro must log in as ana@x.ro.
         attrs[self.username_field] = attrs[self.username_field].strip().lower()
-        data = super().validate(attrs)  # checks the email, the password and that the account is active; sets self.user
+        email = attrs[self.username_field]
+        try:
+            data = super().validate(attrs)  # checks the email, the password and that the account is active; sets self.user
+        except exceptions.AuthenticationFailed:
+            logger.warning("Failed login for %s", email)  # never log the password
+            raise
         if self.user.is_staff:
+            logger.warning("Staff account %s tried to log in to the API", email)
             raise exceptions.AuthenticationFailed(
                 "Conturile de staff nu au acces la API. Folosește back office-ul.", code="staff_not_allowed"
             )
+        logger.info("Login: %s", email)
         return data
 
 
