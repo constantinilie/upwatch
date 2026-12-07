@@ -1,2 +1,234 @@
-# upwatch
-proiect ppaw
+# UpWatch – documentație proiect PPAW
+
+UpWatch este un SaaS de monitorizare uptime. Clientul își adaugă **monitoare** (URL-uri de site-uri sau API-uri),
+iar un motor de verificări le apelează periodic. Când un site pică se deschide un **incident**, iar când revine
+incidentul se închide.
+
+Ce poate face un client depinde de **planul** lui (Free / Pro / Business). Fiecare plan aduce:
+
+- **funcționalități** (Features), de exemplu monitorizarea keyword sau SSL;
+- **limite**: numărul de monitoare și intervalul minim de verificare;
+- **credite** lunare, o monedă internă (asemănătoare tokenilor): fiecare verificare consumă credite.
+
+Când creditele se termină, verificările se opresc până la luna următoare sau până la cumpărarea unui pachet de credite.
+Plata este simulată.
+
+- [Proiectare](#proiectare)
+- [Implementare](#implementare)
+- [Utilizare](#utilizare)
+
+---
+
+## Proiectare
+
+### Paradigme utilizate și de ce au fost alese
+
+| Paradigmă | Unde | De ce |
+|---|---|---|
+| **ORM Code First** (Django ORM + migrări) | toate modelele din `accounts`, `billing`, `credits`, `monitoring`, `alerts`, `statuspages`, `audit` | Schema e scrisă o singură dată, în Python. Migrările țin baza PostgreSQL sincronizată cu codul, iar constrângerile (CHECK, UNIQUE, FK cu PROTECT) stau lângă model. |
+| **MVC** (Django views + templates, Bootstrap) | back office-ul de administrare, `/backoffice/` | Pentru staff ajung pagini randate pe server: formularele Django validează și afișează erorile fără cod JavaScript. |
+| **API REST** (Django REST Framework + JWT) | `/api/v1/`, consumat de panoul clientului | Panoul clientului e un SPA separat. API-ul e contractul dintre ele și poate fi testat independent (colecția Postman din `postman/`). |
+| **SPA** (React + TypeScript) | `frontend/`, panoul clientului | Interfață rapidă, cu filtre și paginare în URL și cache de date (React Query). |
+| **Arhitectură pe straturi + Dependency Injection** | `config/container.py` | Controller → Service → Repository. Regulile de business stau într-un singur loc și sunt folosite atât de back office, cât și de API. |
+
+### Arhitectura aplicației
+
+```mermaid
+flowchart LR
+    subgraph Client
+        SPA["Panou client<br/>React SPA (frontend/)"]
+    end
+    subgraph Staff
+        BO["Back office<br/>Django MVC (backoffice/)"]
+    end
+    SPA -- "JSON + JWT" --> API["API REST<br/>DRF (api/)"]
+    API --> S
+    BO --> S
+    CMD["run_checks<br/>(comandă periodică)"] --> S
+    subgraph S["Business layer – services"]
+        AS[AccountService]
+        BS[BillingService]
+        CS[CreditService]
+        MS[MonitorService]
+        KS[CheckService]
+        SS[StatusPageService]
+        US[AuditService]
+    end
+    S --> R["Data access – repositories<br/>(singurul acces la ORM)"]
+    R --> DB[(PostgreSQL)]
+    KS --> HC["HttpChecker<br/>(apelează site-urile)"]
+    C["DI container<br/>config/container.py"] -. "injectează" .-> API
+    C -. "injectează" .-> BO
+    C -. "injectează" .-> CMD
+```
+
+**Modulele (aplicații Django):**
+
+| Modul | Rol | Modele |
+|---|---|---|
+| `accounts` | utilizatori (clienți și staff), autentificare cu email | `User` |
+| `billing` | planuri, funcționalități, abonamente, facturi | `Plan`, `Feature`, `PlanFeature`, `Subscription`, `Invoice` |
+| `credits` | registrul de credite și pachetele de credite | `CreditTransaction`, `CreditPack` |
+| `monitoring` | monitoare, rezultate ale verificărilor, incidente, motorul de verificări | `Monitor`, `CheckResult`, `Incident` |
+| `alerts` | canale de alertă și alertele trimise | `AlertChannel`, `MonitorAlertChannel`, `AlertEvent` |
+| `statuspages` | pagini de status publice | `StatusPage`, `StatusPageMonitor` |
+| `audit` | jurnalul de acțiuni | `AuditLog` |
+| `backoffice` | interfața MVC pentru staff | – |
+| `api` | controllerele REST pentru clienți | – |
+| `config` | setări, URL-uri, containerul DI | – |
+
+Fiecare modul de domeniu are aceeași structură: `models.py` (entitățile), `repository.py` (accesul la date) și
+`services.py` (regulile de business).
+
+---
+
+## Implementare
+
+### Business layer
+
+Toată logica stă în clasele din `*/services.py`. Controllerele (API și back office) doar citesc cererea, apelează
+un serviciu și întorc răspunsul. Când o regulă e încălcată, serviciul ridică `ValidationError`, pe care API-ul îl
+transformă în 400, iar back office-ul îl afișează în formular.
+
+| Serviciu | Reguli principale |
+|---|---|
+| `BillingService` | Un client are un singur abonament activ (la schimbare, cel vechi se anulează). Un plan plătit emite o factură (plată simulată) și adaugă creditele planului. **Downgrade:** nu se poate trece pe un plan care permite mai puține monitoare decât are clientul. Cumpărarea unui pachet de credite creează factură și credite într-o singură tranzacție. Catalogul de planuri e ținut în cache. |
+| `CreditService` | Soldul este suma tranzacțiilor din registru (`CreditTransaction`), deci nu există un câmp de sold care să se desincronizeze. Creditele planului se acordă o dată pe lună calendaristică; cele nefolosite se reportează. Costul unei verificări: HTTP 1 credit, Keyword 2, SSL 1. |
+| `MonitorService` | Clientul are nevoie de un abonament activ și poate avea cel mult `max_monitors` monitoare. Intervalul trebuie să fie ≥ `min_check_interval_sec` din plan. Tipul de monitor trebuie inclus în plan (Keyword și SSL cer funcționalitățile `keyword_monitoring` / `ssl_monitoring`). Ștergerea este logică. |
+| `CheckService` | `run_due_checks()` ia monitoarele scadente, grupate pe client. Acordă creditele lunii, rulează doar câte verificări permite soldul, deschide sau închide incidente și scade creditele consumate. Fiecare client e procesat atomic. |
+| `AccountService` | Activare / dezactivare cont client (staff-ul nu poate fi gestionat din back office), înregistrare cu planul Free. |
+| `StatusPageService` | Pagini de status: publicare / ascundere, ștergere fizică. |
+
+**Pagina principală a clientului** (`/monitors` în SPA) folosește operațiile acestui nivel:
+
+- lista paginată de monitoare;
+- soldul de credite și costul lunar estimat (`CreditService`, `MonitorService.estimated_monthly_credits`);
+- avertismentul când creditele nu ajung până la sfârșitul lunii.
+
+În formularul de monitor, tipurile neincluse în plan apar blocate („plan superior”), iar sub interval se afișează
+costul estimat în credite.
+
+### Cerințe de complexitate
+
+| Cerință | Implementare |
+|---|---|
+| **Cache** | `BillingService.plan_catalog()` ține catalogul de planuri în cache-ul Django timp de 10 minute (`billing:plan_catalog`). Cache-ul se golește la orice modificare de plan sau funcționalitate. |
+| **Loguri** | `LOGGING` din `config/settings.py`: loggerele `monitoring` și `credits` scriu în consolă (de exemplu, verificările sărite din lipsă de credite). |
+| **Dependency injection** | Biblioteca `dependency-injector`. Containerul din `config/container.py` are repository-urile ca Singleton și serviciile ca Factory (instanță nouă la fiecare injectare). Containerul e creat la pornire în `config/apps.py`. Controllerele API primesc serviciile în constructor, iar view-urile, formularele și comanda `run_checks` primesc serviciile ca parametri, cu `@inject` + `Provide[Container.x]`. |
+| **Ștergere logică** | `Monitor` are `is_deleted` / `deleted_at`. Monitorul șters dispare din liste, dar incidentele și istoricul rămân. Pentru comparație, `StatusPage` folosește ștergere fizică. |
+
+### Biblioteci suplimentare
+
+**Backend** (`requirements.txt`):
+
+| Bibliotecă | Pentru ce |
+|---|---|
+| `djangorestframework` | API REST: APIView, serializere, throttling |
+| `djangorestframework_simplejwt` | autentificare JWT (access 15 min, refresh 1 zi) |
+| `django-cors-headers` | permite SPA-ului de pe alt port să apeleze API-ul |
+| `django-environ` | citirea setărilor din `.env` |
+| `dependency-injector` | containerul DI |
+| `psycopg` | driver PostgreSQL |
+
+**Frontend** (`frontend/package.json`): React 19, TypeScript, Vite, `react-router` și `@tanstack/react-query`
+(cache și reîncărcarea datelor de la server).
+
+### Secțiuni de cod și abordări deosebite
+
+- **Registrul de credite** (`credits/`): fiecare mișcare de credite e o linie cu semn (+ acordare / cumpărare,
+  − verificări), iar soldul e `SUM(amount)`. Istoricul e complet și auditabil.
+- **Motorul de verificări** (`monitoring/checker.py`, `CheckService`): folosește doar biblioteca standard
+  (`urllib`), fără dependențe noi. Un monitor e „up” doar dacă primește codul HTTP așteptat; pentru tipul
+  Keyword, textul căutat trebuie să apară și în răspuns.
+- **Monitoarele scadente** se aleg direct în SQL: `last_checked_at + interval_sec <= acum`, calculat cu
+  `ExpressionWrapper`.
+- **Numerotarea facturilor**: `INV-<an>-<număr>`, continuă de la ultima factură din anul respectiv.
+- **Constrângeri în baza de date**: de exemplu, o factură are exact unul dintre abonament și pachet de credite,
+  iar timeout-ul unui monitor e mai mic decât intervalul.
+- **Căutarea clienților** în formularele back office-ului (`/backoffice/clients/search/`): sugestii pe măsură
+  ce scrii, cel mult 10 rezultate, în loc de o listă cu toți clienții.
+- **Paginare** în toate listele back office-ului (25 pe pagină) și în API-ul de monitoare (10 pe pagină).
+
+---
+
+## Utilizare
+
+### Instalare pentru programator
+
+Cerințe: Python 3.12+ (testat cu 3.14), PostgreSQL 17, Node.js 22+ (testat cu 24).
+
+1. Creează baza de date `upwatch` în PostgreSQL.
+2. Instalează backend-ul:
+   ```bash
+   python -m venv .venv
+   .venv\Scripts\activate          # Linux / macOS: source .venv/bin/activate
+   pip install -r requirements.txt
+   copy .env.example .env          # apoi completează SECRET_KEY și datele PostgreSQL
+   python manage.py migrate
+   python manage.py createsuperuser   # contul de staff pentru back office
+   python manage.py seed              # date de test: planuri, 84 de clienți, monitoare, facturi, credite
+   python manage.py runserver 8000
+   ```
+3. Pornește frontend-ul (în alt terminal):
+   ```bash
+   cd frontend
+   npm install
+   npm run dev                     # http://localhost:5173, cererile /api merg către Django pe :8000
+   ```
+4. Pornește motorul de verificări (în alt terminal):
+   ```bash
+   python manage.py run_checks --loop --every 30
+   ```
+
+Comenzi utile:
+
+| Comandă | Ce face |
+|---|---|
+| `python manage.py seed --reset` | șterge datele de test (`*@upwatch.test`) și le creează din nou |
+| `python manage.py seed --reset --clients 200` | aceleași date de test, dar cu 200 de clienți generați |
+| `python manage.py run_checks` | o singură rundă de verificări |
+| `npm run typecheck`, `npm run lint` | verificări pentru frontend |
+
+### Instalare la beneficiar
+
+1. În `.env`: `DEBUG=False`, un `SECRET_KEY` nou și lung, `ALLOWED_HOSTS` cu domeniul real și datele PostgreSQL
+   de producție.
+2. `pip install -r requirements.txt`, apoi `python manage.py migrate` și `python manage.py createsuperuser`
+   (fără `seed`).
+3. `python manage.py collectstatic`, apoi Django rulat sub un server WSGI/ASGI în spatele unui reverse proxy (HTTPS).
+4. `cd frontend && npm ci && npm run build`. Folderul `frontend/dist/` se servește ca site static, iar proxy-ul
+   trimite `/api/` către Django.
+5. `python manage.py run_checks --loop` rulat ca serviciu permanent (systemd sau Windows Service), sau
+   `run_checks` pornit periodic de un planificator (cron / Task Scheduler).
+
+### Mod de utilizare
+
+**Client** (panoul de la `http://localhost:5173`; conturile de test din `seed` au parola din
+`accounts/management/commands/seed.py`, de exemplu `ana@upwatch.test` pe Pro sau `andrei@upwatch.test` pe Free):
+
+1. **Monitoare**: lista cu căutare, filtru de status și paginare, plus soldul de credite. Din „Adaugă monitor”
+   alegi URL-ul, tipul și intervalul; costul estimat apare sub formular.
+2. **Planuri**: alegi Free / Pro / Business, lunar sau anual. Un plan plătit emite o factură și adaugă creditele.
+3. **Credite**: soldul, istoricul tranzacțiilor și cumpărarea unui pachet (S / M / L).
+
+**Staff** (back office-ul de la `http://localhost:8000/backoffice/`, cu contul creat prin `createsuperuser`):
+
+- **Planuri, Funcționalități, Pachete de credite**: CRUD pe oferta comercială.
+- **Clienți**: căutare, activare / dezactivare, detalii cu abonamente, facturi și sold de credite.
+- **Abonamente**: atribuirea unui plan unui client (cu toate regulile de business) și anulare.
+- **Facturi**: marcare ca plătită sau eșuată.
+- **Monitoare**: CRUD complet, inclusiv ștergere logică. **Incidente**: doar vizualizare.
+- **Pagini de status**: publicare și ștergere fizică. **Audit**: jurnalul de acțiuni.
+
+**API** (`/api/v1/`, autentificare `Authorization: Bearer <access>`):
+
+| Metodă | Endpoint | Descriere |
+|---|---|---|
+| POST | `/auth/register/`, `/auth/token/`, `/auth/token/refresh/` | cont nou, login, reîmprospătarea tokenului |
+| GET | `/auth/me/` | clientul curent, cu planul și funcționalitățile |
+| GET, POST | `/monitors/` | lista paginată (`?status=`, `?search=`, `?page=`), adăugare |
+| GET, PUT, DELETE | `/monitors/<id>/` | detalii, modificare, ștergere logică |
+| GET | `/plans/` | catalogul de planuri (public, din cache) |
+| POST | `/plans/<id>/subscribe/` | schimbarea planului (`{"billing_cycle": "monthly" \| "yearly"}`) |
+| GET | `/credits/`, `/credits/transactions/`, `/credits/packs/` | sold, istoric, pachete |
+| POST | `/credits/packs/<id>/buy/` | cumpărarea unui pachet |
