@@ -45,4 +45,5 @@ export interface Monitor extends MonitorInput {
 export interface MonitorFilters {
   status?: MonitorStatus
   search?: string
+  page?: number
 }

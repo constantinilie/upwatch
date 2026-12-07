@@ -6,6 +6,7 @@ On Post / Put, MonitorSerializer validates the body and shapes the response.
 """
 from dependency_injector.wiring import Provide, inject
 from django.core.exceptions import ValidationError
+from django.core.paginator import Paginator
 from django.urls import reverse
 from rest_framework import serializers, status
 from rest_framework.response import Response
@@ -15,6 +16,8 @@ from config.container import Container
 from monitoring.services import MonitorService
 
 from .serializers import MonitorSerializer, MonitorSummarySerializer
+
+PAGE_SIZE = 10
 
 
 def _not_found(pk):
@@ -42,11 +45,20 @@ class MonitorListAPIView(MonitorAPIView):
     """/api/v1/monitors/"""
 
     def get(self, request):
-        """Get: the client's monitors; optional ?status=pending|up|down|paused and ?search=text (name, URL)."""
+        """Get: one page of the client's monitors → {count, page, num_pages, results}.
+
+        Optional ?status=pending|up|down|paused, ?search=text (name, URL) and ?page=N (out of range → last page).
+        """
         monitors = self.monitor_service.monitor_list_for_user(
             request.user, request.query_params.get("status"), request.query_params.get("search")
         )
-        return Response(MonitorSummarySerializer(monitors, many=True).data)
+        page = Paginator(monitors, PAGE_SIZE).get_page(request.query_params.get("page"))
+        return Response({
+            "count": page.paginator.count,
+            "page": page.number,
+            "num_pages": page.paginator.num_pages,
+            "results": MonitorSummarySerializer(page, many=True).data,
+        })
 
     def post(self, request):
         """Post: adds a monitor for the client → 201 with the created monitor, or 400 with the errors."""

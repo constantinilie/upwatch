@@ -169,7 +169,7 @@ def feature_update(request, pk, billing_service: BillingService = Provide[Contai
 @inject
 def credit_pack_list(request, credit_service: CreditService = Provide[Container.credit_service]):
     """Index: all credit packs, active or withdrawn."""
-    return render(request, "backoffice/credit_pack_list.html", {"packs": credit_service.pack_list()})
+    return render(request, "backoffice/credit_pack_list.html", {"packs": _page(request, credit_service.pack_list())})
 
 
 @staff_member_required
@@ -225,7 +225,7 @@ def subscription_list(request, billing_service: BillingService = Provide[Contain
     if status not in Subscription.Status.values:
         status = ""
     context = {
-        "subscriptions": billing_service.subscription_list(status or None),
+        "subscriptions": _page(request, billing_service.subscription_list(status or None)),
         "filters": _status_filters(Subscription.Status.choices, billing_service.subscription_status_counts()),
         "current_status": status,
     }
@@ -487,7 +487,7 @@ def incident_list(request, monitor_service: MonitorService = Provide[Container.m
     if status not in Incident.Status.values:
         status = ""
     context = {
-        "incidents": monitor_service.incident_list(status or None),
+        "incidents": _page(request, monitor_service.incident_list(status or None)),
         "filters": _status_filters(Incident.Status.choices, monitor_service.incident_status_counts()),
         "current_status": status,
     }
@@ -503,7 +503,7 @@ def status_page_list(
     request,
     status_page_service: StatusPageService = Provide[Container.status_page_service],
 ):
-    return render(request, "backoffice/status_page_list.html", {"pages": status_page_service.status_page_list()})
+    return render(request, "backoffice/status_page_list.html", {"pages": _page(request, status_page_service.status_page_list())})
 
 
 @staff_member_required

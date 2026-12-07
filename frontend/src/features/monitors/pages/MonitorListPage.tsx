@@ -2,10 +2,12 @@ import { useSearchParams } from 'react-router'
 import { useAuth } from '@/features/auth'
 import { CreditBalance, useCreditSummary } from '@/features/billing'
 import { getErrorMessage } from '@/shared/api/errorMessages'
+import { parsePageNumber } from '@/shared/api/pagination'
 import { Alert } from '@/shared/components/Alert'
 import { LinkButton } from '@/shared/components/LinkButton'
 import { paths } from '@/shared/config/paths'
 import { PageHeader } from '@/shared/components/PageHeader'
+import { Pagination } from '@/shared/components/Pagination'
 import { Spinner } from '@/shared/components/Spinner'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
 import { MonitorFilterBar } from '../components/MonitorFilterBar'
@@ -22,16 +24,12 @@ export function MonitorListPage() {
   const search = searchParams.get('search') ?? ''
   const debouncedSearch = useDebouncedValue(search.trim())
   const status = parseMonitorStatus(searchParams.get('status'))
+  const page = parsePageNumber(searchParams.get('page'))
 
-  const {
-    data: monitors,
-    isPending,
-    isError,
-    error,
-    isFetching,
-  } = useMonitors({
+  const { data, isPending, isError, error, isFetching } = useMonitors({
     status,
     search: debouncedSearch || undefined,
+    page,
   })
 
   function setFilter(name: 'status' | 'search', value: string | undefined) {
@@ -40,17 +38,26 @@ export function MonitorListPage() {
       (params) => {
         if (value) params.set(name, value)
         else params.delete(name)
+        params.delete('page') // a new filter starts again from the first page
         return params
       },
       { replace: true },
     )
   }
 
+  function handlePageChange(next: number) {
+    setSearchParams((params) => {
+      if (next > 1) params.set('page', String(next))
+      else params.delete('page')
+      return params
+    })
+  }
+
   // Plan usage is meaningful only for the full, unfiltered list.
   const plan = user?.plan
   const usage =
-    plan && monitors && !status && !debouncedSearch
-      ? `${monitors.length} din ${plan.max_monitors} monitoare · plan ${plan.name}`
+    plan && data && !status && !debouncedSearch
+      ? `${data.count} din ${plan.max_monitors} monitoare · plan ${plan.name}`
       : plan && `Plan ${plan.name}`
 
   return (
@@ -78,11 +85,17 @@ export function MonitorListPage() {
         <Spinner />
       ) : isError ? (
         <Alert>{getErrorMessage(error)}</Alert>
-      ) : monitors.length === 0 ? (
+      ) : data.count === 0 ? (
         <Alert tone="info">Nu ai niciun monitor care să corespundă filtrelor.</Alert>
       ) : (
         <div aria-busy={isFetching}>
-          <MonitorTable monitors={monitors} />
+          <MonitorTable monitors={data.results} />
+          <Pagination
+            page={data.page}
+            pageCount={data.num_pages}
+            total={data.count}
+            onPageChange={handlePageChange}
+          />
         </div>
       )}
     </>

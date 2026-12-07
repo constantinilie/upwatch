@@ -1,10 +1,11 @@
 import { api } from '@/shared/api/httpClient'
+import type { Page } from '@/shared/api/pagination'
 import type { Monitor, MonitorFilters, MonitorInput, MonitorSummary } from './types'
 
-/** The client's monitors, optionally filtered by status and a name / URL search. */
+/** One page of the client's monitors, optionally filtered by status and a name / URL search. */
 export function fetchMonitors(filters: MonitorFilters, signal?: AbortSignal) {
-  return api.get<MonitorSummary[]>('/monitors/', {
-    query: { status: filters.status, search: filters.search },
+  return api.get<Page<MonitorSummary>>('/monitors/', {
+    query: { status: filters.status, search: filters.search, page: filters.page?.toString() },
     signal,
   })
 }
