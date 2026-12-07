@@ -19,6 +19,8 @@ from accounts.models import User
 from alerts.models import AlertChannel, AlertEvent, MonitorAlertChannel
 from audit.models import AuditLog
 from billing.models import BillingCycle, Feature, Invoice, Plan, PlanFeature, Subscription
+from credits.models import CreditPack, CreditTransaction
+from credits.services import start_of_month
 from monitoring.models import CheckResult, Incident, Monitor
 from statuspages.models import StatusPage, StatusPageMonitor
 
@@ -36,26 +38,35 @@ FEATURES = [
 PLANS = [
     {
         "code": "free", "name": "Free", "description": "Pentru proiecte personale.",
-        "price_monthly": Decimal("0"), "price_yearly": Decimal("0"),
+        "price_monthly": Decimal("0"), "price_yearly": Decimal("0"), "monthly_credits": 10000,
         "max_monitors": 5, "min_check_interval_sec": 300, "max_status_pages": 1,
         "max_alert_channels": 1, "log_retention_days": 7, "sort_order": 1,
         "features": [],
     },
     {
         "code": "pro", "name": "Pro", "description": "Pentru freelanceri și echipe mici.",
-        "price_monthly": Decimal("9.00"), "price_yearly": Decimal("90.00"),
+        "price_monthly": Decimal("9.00"), "price_yearly": Decimal("90.00"), "monthly_credits": 200000,
         "max_monitors": 50, "min_check_interval_sec": 60, "max_status_pages": 5,
         "max_alert_channels": 10, "log_retention_days": 90, "sort_order": 2,
         "features": ["keyword_monitoring", "ssl_monitoring", "webhook_alerts"],
     },
     {
         "code": "business", "name": "Business", "description": "Pentru companii.",
-        "price_monthly": Decimal("29.00"), "price_yearly": Decimal("290.00"),
+        "price_monthly": Decimal("29.00"), "price_yearly": Decimal("290.00"), "monthly_credits": 1000000,
         "max_monitors": 200, "min_check_interval_sec": 30, "max_status_pages": 20,
         "max_alert_channels": 50, "log_retention_days": 365, "sort_order": 3,
         "features": ["keyword_monitoring", "ssl_monitoring", "webhook_alerts", "custom_domain", "remove_branding"],
     },
 ]
+
+CREDIT_PACKS = [
+    {"name": "Pachet S", "credits": 10000, "price": Decimal("3.00"), "sort_order": 1},
+    {"name": "Pachet M", "credits": 50000, "price": Decimal("10.00"), "sort_order": 2},
+    {"name": "Pachet L", "credits": 250000, "price": Decimal("40.00"), "sort_order": 3},
+]
+
+# Credits each client already spent this month; andrei has nothing left (shows the "out of credits" case).
+CREDITS_SPENT = {"ana": 64000, "mihai": 3500, "elena": 410000, "andrei": 10000}
 
 # Monitors per user. "incidents": (how many hours ago it started, duration in minutes; None = still ongoing)
 MONITORS = {
@@ -108,13 +119,15 @@ class Command(BaseCommand):
         plans = self.seed_plans()
         users = self.seed_users()
         self.seed_subscriptions(users, plans)
+        self.seed_credits(users)
         channels = self.seed_alert_channels(users)
         monitors = self.seed_monitors(users, channels)
         self.seed_status_pages(users, monitors)
         self.seed_audit_logs(users, monitors)
 
         self.stdout.write(self.style.SUCCESS("Seed finalizat:"))
-        for model in [Plan, Feature, PlanFeature, User, Subscription, Invoice, Monitor, CheckResult,
+        for model in [Plan, Feature, PlanFeature, CreditPack, CreditTransaction, User, Subscription, Invoice,
+                      Monitor, CheckResult,
                       Incident, AlertChannel, MonitorAlertChannel, AlertEvent, StatusPage,
                       StatusPageMonitor, AuditLog]:
             self.stdout.write(f"  {model._meta.db_table:<32} {model.objects.count():>6}")
@@ -125,6 +138,7 @@ class Command(BaseCommand):
     def reset(self):
         test_users = User.objects.filter(email__endswith=f"@{EMAIL_DOMAIN}", is_superuser=False)
         AuditLog.objects.filter(user__in=test_users).delete()
+        CreditTransaction.objects.filter(user__in=test_users).delete()  # PROTECT on invoice
         Invoice.objects.filter(user__in=test_users).delete()  # PROTECT on subscription
         Subscription.objects.filter(user__in=test_users).delete()  # PROTECT on plan
         test_users.delete()  # cascade: monitors, incidents, channels, status pages
@@ -216,6 +230,40 @@ class Command(BaseCommand):
         self.new_invoice(sub, PAID, start, start + 30 * day, start)
         self.new_invoice(sub, FAILED, start + 30 * day, start + 60 * day, start + 30 * day)
         self.subscription(users["andrei"], plans["free"], M, A, start + 60 * day, None, start + 60 * day)
+
+    # ---------- credits ----------
+
+    def seed_credits(self, users):
+        packs = {}
+        for data in CREDIT_PACKS:
+            data = dict(data)
+            pack, _ = CreditPack.objects.update_or_create(name=data.pop("name"), defaults=data)
+            packs[pack.name] = pack
+
+        month_start = start_of_month(self.now)
+        for key, user in users.items():
+            plan = user.current_plan
+            self.credit(user, plan.monthly_credits, CreditTransaction.Reason.PLAN_GRANT,
+                        f"Planul {plan.name} – credite lunare", month_start)
+        # Elena ran low and bought a pack
+        pack = packs["Pachet M"]
+        self.invoice_seq += 1
+        invoice = Invoice.objects.create(
+            user=users["elena"], credit_pack=pack, number=f"INV-{self.now:%Y}-{self.invoice_seq:06d}",
+            amount=pack.price, status=Invoice.Status.PAID, card_last4="4242",
+            issued_at=self.now - timedelta(days=2), paid_at=self.now - timedelta(days=2),
+        )
+        self.credit(users["elena"], pack.credits, CreditTransaction.Reason.PACK_PURCHASE, pack.name,
+                    self.now - timedelta(days=2), invoice=invoice)
+        for key, spent in CREDITS_SPENT.items():
+            self.credit(users[key], -spent, CreditTransaction.Reason.CHECKS, "Verificări (date de test)",
+                        self.now - timedelta(hours=1))
+
+    def credit(self, user, amount, reason, description, created_at, invoice=None):
+        transaction_ = CreditTransaction.objects.create(
+            user=user, amount=amount, reason=reason, description=description, invoice=invoice
+        )
+        CreditTransaction.objects.filter(pk=transaction_.pk).update(created_at=created_at)
 
     # ---------- alerts ----------
 

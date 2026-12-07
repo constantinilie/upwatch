@@ -2,6 +2,7 @@
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
@@ -9,12 +10,15 @@ from django.utils import timezone
 from .models import BillingCycle, Invoice, Subscription
 
 DEFAULT_PLAN_CODE = "free"
+PLAN_CATALOG_CACHE_KEY = "billing:plan_catalog"
+PLAN_CATALOG_CACHE_SECONDS = 10 * 60
 PERIOD_LENGTH = {BillingCycle.MONTHLY: timedelta(days=30), BillingCycle.YEARLY: timedelta(days=365)}
 
 
 class BillingService:
-    def __init__(self, repository):
+    def __init__(self, repository, credit_service):
         self.repository = repository
+        self.credit_service = credit_service
 
     # ---------------------------------------------------------------- Plan
 
@@ -25,7 +29,9 @@ class BillingService:
         return self.repository.get_plan_by_id(pk)
 
     def plan_create(self, data):
-        return self.repository.add_plan(data)
+        plan = self.repository.add_plan(data)
+        cache.delete(PLAN_CATALOG_CACHE_KEY)
+        return plan
 
     def plan_update(self, plan, data):
         """Rule: a plan with active subscriptions cannot be deactivated (clients would be left on a plan no longer offered)."""
@@ -35,10 +41,45 @@ class BillingService:
                 raise ValidationError(
                     f"Planul nu poate fi dezactivat: are {active} abonamente active.", code="plan_in_use"
                 )
-        return self.repository.update_plan(plan, data)
+        plan = self.repository.update_plan(plan, data)
+        cache.delete(PLAN_CATALOG_CACHE_KEY)
+        return plan
+
+    def plan_has_feature(self, plan, code):
+        return self.repository.plan_has_feature(plan, code)
 
     def active_plan_list(self):
         return self.repository.get_active_plans()
+
+    def active_plan_get(self, pk):
+        return self.repository.get_active_plan_by_id(pk)
+
+    def plan_catalog(self):
+        """The offer shown to clients: active plans with prices, credits, limits and features.
+
+        Cached for 10 minutes (every client page asks for it, but it changes only when staff edit the
+        catalog); plan and feature edits clear the cache, so a change shows up right away.
+        """
+        catalog = cache.get(PLAN_CATALOG_CACHE_KEY)
+        if catalog is None:
+            catalog = [
+                {
+                    "id": plan.pk,
+                    "code": plan.code,
+                    "name": plan.name,
+                    "description": plan.description,
+                    "price_monthly": str(plan.price_monthly),
+                    "price_yearly": str(plan.price_yearly),
+                    "currency": plan.currency,
+                    "monthly_credits": plan.monthly_credits,
+                    "max_monitors": plan.max_monitors,
+                    "min_check_interval_sec": plan.min_check_interval_sec,
+                    "features": [{"code": f.code, "name": f.name} for f in plan.features.all()],
+                }
+                for plan in self.repository.get_active_plans()
+            ]
+            cache.set(PLAN_CATALOG_CACHE_KEY, catalog, PLAN_CATALOG_CACHE_SECONDS)
+        return catalog
 
     def default_plan(self):
         """The plan every new client starts on (Free). None if it was deleted or deactivated."""
@@ -56,7 +97,9 @@ class BillingService:
         return self.repository.add_feature(data)
 
     def feature_update(self, feature, data):
-        return self.repository.update_feature(feature, data)
+        feature = self.repository.update_feature(feature, data)
+        cache.delete(PLAN_CATALOG_CACHE_KEY)  # feature names appear in the cached plan catalog
+        return feature
 
     # ---------------------------------------------------------------- Subscription
 
@@ -89,6 +132,8 @@ class BillingService:
 
         Rules: a client has at most one active subscription, so the old one is cancelled;
         the exact same subscription is not created again; the period follows the billing cycle.
+        A paid plan issues a (simulated, already paid) invoice and adds the plan's credits right away;
+        the Free plan adds its credits at most once per calendar month.
         """
         start = timezone.now()
         if start_date and start_date != timezone.localdate():
@@ -104,7 +149,7 @@ class BillingService:
                 current, status=Subscription.Status.CANCELED, canceled_at=timezone.now()
             )
 
-        return self.repository.add_subscription(
+        subscription = self.repository.add_subscription(
             user=user,
             plan=plan,
             billing_cycle=billing_cycle,
@@ -112,6 +157,35 @@ class BillingService:
             current_period_start=start,
             current_period_end=self.period_end_for(plan, billing_cycle, start),
         )
+        if not plan.is_free:
+            self._issue_paid_invoice(
+                user,
+                plan.price_for(billing_cycle),
+                plan.currency,
+                subscription=subscription,
+                billing_cycle=billing_cycle,
+                period_start=subscription.current_period_start,
+                period_end=subscription.current_period_end,
+            )
+        self.credit_service.grant_plan_credits(user, plan, every_time=not plan.is_free)
+        return subscription
+
+    def _issue_paid_invoice(self, user, amount, currency, **fields):
+        """Payments are simulated: the invoice is issued already paid, with a test card."""
+        now = timezone.now()
+        return self.repository.add_invoice(
+            user=user, amount=amount, currency=currency, status=Invoice.Status.PAID,
+            card_last4="4242", issued_at=now, paid_at=now, **fields,
+        )
+
+    @transaction.atomic
+    def buy_credit_pack(self, user, pack):
+        """A client buys a credit pack: one paid invoice + the pack's credits in the ledger."""
+        if not pack.is_active:
+            raise ValidationError("Pachetul de credite nu mai este disponibil.")
+        invoice = self._issue_paid_invoice(user, pack.price, pack.currency, credit_pack=pack)
+        self.credit_service.add_pack_credits(user, pack, invoice)
+        return invoice
 
     def subscription_cancel(self, subscription):
         if subscription.status != Subscription.Status.ACTIVE:

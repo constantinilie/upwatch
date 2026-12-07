@@ -1,6 +1,7 @@
 """Serializers for Monitor."""
 from rest_framework import serializers
 
+from credits.services import CreditService
 from monitoring.models import Monitor
 
 
@@ -14,17 +15,21 @@ class MonitorSummarySerializer(serializers.ModelSerializer):
     type = serializers.CharField(source="monitor_type")
     is_paused = serializers.SerializerMethodField()
     incident_count = serializers.IntegerField(read_only=True)  # annotation from the repository
+    estimated_monthly_credits = serializers.SerializerMethodField()
 
     class Meta:
         model = Monitor
         # keyword / http_method / interval_sec let the client's edit form prefill from Get(id)
         fields = [
             "id", "name", "url", "type", "keyword", "http_method", "interval_sec",
-            "status", "is_paused", "last_checked_at", "incident_count",
+            "status", "is_paused", "last_checked_at", "incident_count", "estimated_monthly_credits",
         ]
 
     def get_is_paused(self, monitor):
         return not monitor.is_active
+
+    def get_estimated_monthly_credits(self, monitor):
+        return CreditService.estimated_monthly_cost(monitor.monitor_type, monitor.interval_sec)
 
 
 class MonitorSerializer(serializers.ModelSerializer):

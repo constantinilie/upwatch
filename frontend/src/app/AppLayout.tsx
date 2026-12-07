@@ -19,6 +19,12 @@ export function AppLayout() {
             <NavLink to={paths.monitors} end className={navLinkClass}>
               Monitoare
             </NavLink>
+            <NavLink to={paths.plans} className={navLinkClass}>
+              Planuri
+            </NavLink>
+            <NavLink to={paths.credits} className={navLinkClass}>
+              Credite
+            </NavLink>
           </nav>
           <div className={styles.account}>
             <span className={styles.email}>{user?.email}</span>

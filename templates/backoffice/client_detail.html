@@ -116,5 +116,31 @@
       </div>
     </div>
   </div>
+
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <span>Credite</span>
+        <span class="fw-semibold">Sold: {{ credit_balance }} credite</span>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead><tr><th>Data</th><th>Tip</th><th>Detalii</th><th class="text-end">Credite</th></tr></thead>
+          <tbody>
+            {% for entry in credit_transactions %}
+              <tr>
+                <td class="small text-nowrap">{{ entry.created_at|date:"d.m.Y H:i" }}</td>
+                <td>{{ entry.get_reason_display }}</td>
+                <td class="small">{{ entry.description|default:"—" }}{% if entry.invoice %} · <a href="{% url 'backoffice:invoice_detail' entry.invoice_id %}">{{ entry.invoice.number }}</a>{% endif %}</td>
+                <td class="text-end fw-semibold {% if entry.amount < 0 %}text-danger{% else %}text-success{% endif %}">{% if entry.amount > 0 %}+{% endif %}{{ entry.amount }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="4" class="text-muted">Nicio mișcare de credite.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 </div>
 {% endblock %}

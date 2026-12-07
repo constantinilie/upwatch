@@ -1,0 +1,2 @@
+{# What an invoice pays for: a plan (with its billing cycle) or a credit pack. #}
+{% if invoice.credit_pack %}{{ invoice.credit_pack.name }} <span class="text-muted small">({{ invoice.credit_pack.credits }} credite)</span>{% else %}Plan {{ invoice.subscription.plan.name }} <span class="text-muted small">({{ invoice.get_billing_cycle_display|lower }})</span>{% endif %}

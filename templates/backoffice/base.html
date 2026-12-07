@@ -12,6 +12,8 @@
          class="list-group-item list-group-item-action{% if current|slice:':5' == 'plan_' %} active{% endif %}">Planuri</a>
       <a href="{% url 'backoffice:feature_list' %}"
          class="list-group-item list-group-item-action{% if current|slice:':8' == 'feature_' %} active{% endif %}">Feature-uri</a>
+      <a href="{% url 'backoffice:credit_pack_list' %}"
+         class="list-group-item list-group-item-action{% if current|slice:':12' == 'credit_pack_' %} active{% endif %}">Pachete de credite</a>
       <div class="list-group-item small text-uppercase text-muted fw-semibold">Clienți și facturare</div>
       <a href="{% url 'backoffice:client_list' %}"
          class="list-group-item list-group-item-action{% if current|slice:':7' == 'client_' %} active{% endif %}">Clienți</a>

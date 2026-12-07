@@ -27,6 +27,7 @@ export function MonitorCreatePage() {
       <Card>
         <MonitorForm
           minIntervalSec={user?.plan?.min_check_interval_sec}
+          planFeatures={user?.plan?.features}
           error={createMonitor.error}
           isSubmitting={createMonitor.isPending}
           submitLabel="Adaugă monitor"

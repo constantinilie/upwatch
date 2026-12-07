@@ -17,6 +17,7 @@
           <th class="text-end">Lunar</th>
           <th class="text-end">Anual</th>
           <th class="text-end">Monitoare</th>
+          <th class="text-end">Credite / lună</th>
           <th class="text-end">Interval minim</th>
           <th class="text-end">Feature-uri</th>
           <th class="text-end">Abonamente active</th>
@@ -31,6 +32,7 @@
             <td class="text-end">{{ plan.price_monthly }} {{ plan.currency }}</td>
             <td class="text-end">{{ plan.price_yearly }} {{ plan.currency }}</td>
             <td class="text-end">{{ plan.max_monitors }}</td>
+            <td class="text-end">{{ plan.monthly_credits }}</td>
             <td class="text-end">{{ plan.min_check_interval_sec }}s</td>
             <td class="text-end">{{ plan.features.all|length }}</td>
             <td class="text-end">{{ plan.active_subscription_count }}</td>
@@ -41,7 +43,7 @@
             </td>
           </tr>
         {% empty %}
-          <tr><td colspan="9" class="text-center text-muted py-4">Nu există planuri.</td></tr>
+          <tr><td colspan="10" class="text-center text-muted py-4">Nu există planuri.</td></tr>
         {% endfor %}
       </tbody>
     </table>

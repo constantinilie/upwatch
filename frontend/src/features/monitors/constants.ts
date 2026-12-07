@@ -13,6 +13,22 @@ export const MONITOR_TYPE_LABELS: Record<MonitorType, string> = {
   ssl: 'Certificat SSL',
 }
 
+/** The plan feature each monitor type needs (types not listed are in every plan). */
+export const MONITOR_TYPE_FEATURE: Partial<Record<MonitorType, string>> = {
+  keyword: 'keyword_monitoring',
+  ssl: 'ssl_monitoring',
+}
+
+// Mirrors CHECK_COST in the API (credits/models.py); used only for the estimate shown in the form.
+const CHECK_COST: Record<MonitorType, number> = { http: 1, keyword: 2, ssl: 1 }
+const SECONDS_PER_MONTH = 30 * 24 * 3600
+
+/** Credits a monitor spends in a 30-day month at this interval. */
+export function estimateMonthlyCredits(type: MonitorType, intervalSec: number) {
+  if (!Number.isFinite(intervalSec) || intervalSec <= 0) return 0
+  return CHECK_COST[type] * Math.floor(SECONDS_PER_MONTH / intervalSec)
+}
+
 export const HTTP_METHODS: readonly HttpMethod[] = ['GET', 'HEAD', 'POST']
 
 export const MONITOR_STATUSES = Object.keys(MONITOR_STATUS_LABELS) as MonitorStatus[]

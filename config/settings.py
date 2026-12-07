@@ -49,6 +49,7 @@ INSTALLED_APPS = [
     "alerts",
     "statuspages",
     "audit",
+    "credits",
     "backoffice",
     "api",
     "config.apps.ProjectConfig",  # builds the DI container (config/container.py)
@@ -177,4 +178,18 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
     "UPDATE_LAST_LOGIN": True,
     # SIGNING_KEY defaults to SECRET_KEY from .env
+}
+
+
+# Logging: the check engine (monitoring.services) writes one line per run and per up/down change.
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {"simple": {"format": "{asctime} {levelname} {name}: {message}", "style": "{"}},
+    "handlers": {"console": {"class": "logging.StreamHandler", "formatter": "simple"}},
+    "loggers": {
+        "monitoring": {"handlers": ["console"], "level": "INFO"},
+        "credits": {"handlers": ["console"], "level": "INFO"},
+    },
 }

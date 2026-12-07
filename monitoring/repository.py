@@ -2,10 +2,12 @@
 
 The only place that queries Monitor and Incident through the ORM. No business rules.
 """
-from django.db.models import Count, Q
+from datetime import timedelta
+
+from django.db.models import Count, DateTimeField, ExpressionWrapper, F, Q
 from django.utils import timezone
 
-from .models import Incident, Monitor
+from .models import CheckResult, Incident, Monitor
 
 
 class MonitorRepository:
@@ -80,7 +82,54 @@ class MonitorRepository:
         rows = self._not_deleted().values("status").annotate(total=Count("id"))
         return {row["status"]: row["total"] for row in rows}
 
+    def get_due_monitors(self, now):
+        """Active monitors of active clients whose next check time has come (never checked = due now)."""
+        next_check = ExpressionWrapper(
+            F("last_checked_at") + F("interval_sec") * timedelta(seconds=1), output_field=DateTimeField()
+        )
+        return (
+            self._not_deleted()
+            .filter(is_active=True, user__is_active=True)
+            .annotate(next_check_at=next_check)
+            .filter(Q(last_checked_at__isnull=True) | Q(next_check_at__lte=now))
+            .select_related("user")
+            .order_by("user_id", "last_checked_at")
+        )
+
+    def add_check_result(self, monitor, checked_at, outcome):
+        return CheckResult.objects.create(
+            monitor=monitor,
+            checked_at=checked_at,
+            is_up=outcome.is_up,
+            status_code=outcome.status_code,
+            response_time_ms=outcome.response_time_ms,
+            error_message=outcome.error_message,
+        )
+
+    def save_check_state(self, monitor, status, checked_at, status_changed):
+        monitor.status = status
+        monitor.last_checked_at = checked_at
+        fields = ["status", "last_checked_at"]
+        if status_changed:
+            monitor.last_status_change_at = checked_at
+            fields.append("last_status_change_at")
+        # Monitor.save() is not used: updated_at should only change when the client edits the monitor.
+        Monitor.objects.filter(pk=monitor.pk).update(**{field: getattr(monitor, field) for field in fields})
+
     # ---------------------------------------------------------------- Incident
+
+    def get_ongoing_incident(self, monitor):
+        return Incident.objects.filter(monitor=monitor, status=Incident.Status.ONGOING).first()
+
+    def open_incident(self, monitor, started_at, cause):
+        return Incident.objects.create(monitor=monitor, started_at=started_at, cause=cause[:255])
+
+    def resolve_incident(self, incident, resolved_at):
+        incident.status = Incident.Status.RESOLVED
+        incident.resolved_at = resolved_at
+        incident.duration_sec = int((resolved_at - incident.started_at).total_seconds())
+        incident.save(update_fields=["status", "resolved_at", "duration_sec"])
+        return incident
 
     def get_incidents(self, status=None):
         """Incidents, with the monitor and its owner (select_related on the FKs); ongoing ones first."""

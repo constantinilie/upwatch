@@ -22,8 +22,9 @@ from monitoring.models import Incident, Monitor
 from statuspages.services import StatusPageService
 
 from config.container import Container
+from credits.services import CreditService
 
-from .forms import FeatureForm, MonitorForm, PlanForm, SubscriptionForm
+from .forms import CreditPackForm, FeatureForm, MonitorForm, PlanForm, SubscriptionForm
 
 
 def _post_data(request):
@@ -154,6 +155,58 @@ def feature_update(request, pk, billing_service: BillingService = Provide[Contai
     return render(request, "backoffice/feature_form.html", {"form": form, "feature": feature, "title": title})
 
 
+# ---------------------------------------------------------------- Credit packs
+
+@staff_member_required
+@require_GET
+@inject
+def credit_pack_list(request, credit_service: CreditService = Provide[Container.credit_service]):
+    """Index: all credit packs, active or withdrawn."""
+    return render(request, "backoffice/credit_pack_list.html", {"packs": credit_service.pack_list()})
+
+
+@staff_member_required
+@require_http_methods(["GET", "POST"])
+@inject
+def credit_pack_create(request, credit_service: CreditService = Provide[Container.credit_service]):
+    form = CreditPackForm(_post_data(request))
+    if request.method == "POST" and form.is_valid():
+        pack = credit_service.pack_create(form.cleaned_data)
+        messages.success(request, f"Pachetul „{pack.name}” a fost adăugat.")
+        return redirect("backoffice:credit_pack_list")
+    return render(request, "backoffice/credit_pack_form.html", {"form": form})
+
+
+@staff_member_required
+@require_http_methods(["GET", "POST"])
+@inject
+def credit_pack_update(request, pk, credit_service: CreditService = Provide[Container.credit_service]):
+    pack = _or_404(credit_service.pack_get(pk), "Pachetul nu există.")
+    title = pack.name
+    form = CreditPackForm(_post_data(request), instance=pack)
+    if request.method == "POST" and form.is_valid():
+        credit_service.pack_update(pack, form.cleaned_data)
+        messages.success(request, f"Pachetul „{pack.name}” a fost actualizat.")
+        return redirect("backoffice:credit_pack_list")
+    return render(request, "backoffice/credit_pack_form.html", {"form": form, "pack": pack, "title": title})
+
+
+@staff_member_required
+@require_POST
+@inject
+def credit_pack_toggle_active(request, pk, credit_service: CreditService = Provide[Container.credit_service]):
+    """Delete (logical): withdraws the pack from the offer, or puts it back (POST only)."""
+    pack = _or_404(credit_service.pack_get(pk), "Pachetul nu există.")
+    try:
+        credit_service.pack_set_active(pack, not pack.is_active)
+    except ValidationError as error:
+        messages.error(request, error.messages[0])
+    else:
+        state = "reactivat" if pack.is_active else "retras din ofertă"
+        messages.success(request, f"Pachetul „{pack.name}” a fost {state}.")
+    return redirect("backoffice:credit_pack_list")
+
+
 # ---------------------------------------------------------------- Subscriptions
 
 @staff_member_required
@@ -235,14 +288,17 @@ def client_detail(
     account_service: AccountService = Provide[Container.account_service],
     billing_service: BillingService = Provide[Container.billing_service],
     monitor_service: MonitorService = Provide[Container.monitor_service],
+    credit_service: CreditService = Provide[Container.credit_service],
 ):
-    """Details: the client's data, with their subscriptions, monitors and invoices."""
+    """Details: the client's data, with their subscriptions, monitors, invoices and credits."""
     client = _or_404(account_service.client_get(pk), "Clientul nu există.")
     context = {
         "client": client,
         "subscriptions": billing_service.subscription_list_for_user(client),
         "monitors": monitor_service.monitor_list_for_user(client),
         "invoices": billing_service.invoice_list_for_user(client),
+        "credit_balance": credit_service.balance(client),
+        "credit_transactions": credit_service.transaction_list(client)[:20],
     }
     return render(request, "backoffice/client_detail.html", context)
 

@@ -6,6 +6,8 @@ export const paths = {
   newMonitor: '/monitors/new',
   monitor: (id: number) => `/monitors/${id}`,
   editMonitor: (id: number) => `/monitors/${id}/edit`,
+  plans: '/plans',
+  credits: '/credits',
 } as const
 
 /** Route patterns that take parameters (used only by the router). */

@@ -9,6 +9,7 @@ import { PageHeader } from '@/shared/components/PageHeader'
 import { Spinner } from '@/shared/components/Spinner'
 import { paths } from '@/shared/config/paths'
 import { formatDateTime } from '@/shared/lib/formatDate'
+import { formatNumber } from '@/shared/lib/formatNumber'
 import { MonitorLoadError } from '../components/MonitorLoadError'
 import { MonitorStatusBadge } from '../components/MonitorStatusBadge'
 import { MONITOR_NOT_FOUND_MESSAGE, MONITOR_TYPE_LABELS, parseMonitorId } from '../constants'
@@ -76,6 +77,8 @@ function MonitorDetails({ id }: { id: number }) {
           <dd>{MONITOR_TYPE_LABELS[monitor.type]}</dd>
           <dt>Interval verificare</dt>
           <dd>{monitor.interval_sec} secunde</dd>
+          <dt>Cost estimat</dt>
+          <dd>{formatNumber(monitor.estimated_monthly_credits)} credite pe lună</dd>
           <dt>Pe pauză</dt>
           <dd>{monitor.is_paused ? 'Da' : 'Nu'}</dd>
           <dt>Ultima verificare</dt>

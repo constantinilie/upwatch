@@ -1,5 +1,6 @@
 import { createBrowserRouter, Navigate } from 'react-router'
 import { LoginPage, RegisterPage, RequireAuth } from '@/features/auth'
+import { CreditsPage, PlansPage } from '@/features/billing'
 import {
   MonitorCreatePage,
   MonitorDetailPage,
@@ -27,6 +28,8 @@ export const router = createBrowserRouter([
           { path: paths.newMonitor, element: <MonitorCreatePage /> },
           { path: routePatterns.monitor, element: <MonitorDetailPage /> },
           { path: routePatterns.editMonitor, element: <MonitorEditPage /> },
+          { path: paths.plans, element: <PlansPage /> },
+          { path: paths.credits, element: <CreditsPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

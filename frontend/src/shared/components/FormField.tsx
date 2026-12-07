@@ -56,7 +56,7 @@ export function TextField({ label, error, hint, id, ...props }: TextFieldProps) 
 
 interface SelectFieldProps extends SelectHTMLAttributes<HTMLSelectElement> {
   label: string
-  options: ReadonlyArray<{ value: string; label: string }>
+  options: ReadonlyArray<{ value: string; label: string; disabled?: boolean }>
   error?: string
   hint?: string
 }
@@ -75,7 +75,7 @@ export function SelectField({ label, options, error, hint, id, ...props }: Selec
         {...props}
       >
         {options.map((option) => (
-          <option key={option.value} value={option.value}>
+          <option key={option.value} value={option.value} disabled={option.disabled}>
             {option.label}
           </option>
         ))}
