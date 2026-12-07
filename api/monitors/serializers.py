@@ -17,7 +17,11 @@ class MonitorSummarySerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Monitor
-        fields = ["id", "name", "url", "type", "status", "is_paused", "last_checked_at", "incident_count"]
+        # keyword / http_method / interval_sec let the client's edit form prefill from Get(id)
+        fields = [
+            "id", "name", "url", "type", "keyword", "http_method", "interval_sec",
+            "status", "is_paused", "last_checked_at", "incident_count",
+        ]
 
     def get_is_paused(self, monitor):
         return not monitor.is_active
