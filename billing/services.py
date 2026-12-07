@@ -16,9 +16,10 @@ PERIOD_LENGTH = {BillingCycle.MONTHLY: timedelta(days=30), BillingCycle.YEARLY: 
 
 
 class BillingService:
-    def __init__(self, repository, credit_service):
+    def __init__(self, repository, credit_service, monitor_repository):
         self.repository = repository
         self.credit_service = credit_service
+        self.monitor_repository = monitor_repository  # for the downgrade rule (monitor count)
 
     # ---------------------------------------------------------------- Plan
 
@@ -134,10 +135,18 @@ class BillingService:
         the exact same subscription is not created again; the period follows the billing cycle.
         A paid plan issues a (simulated, already paid) invoice and adds the plan's credits right away;
         the Free plan adds its credits at most once per calendar month.
+        Downgrade rule: a client cannot move to a plan that allows fewer monitors than they already have.
         """
         start = timezone.now()
         if start_date and start_date != timezone.localdate():
             start = timezone.make_aware(datetime.combine(start_date, time.min))
+
+        monitor_count = self.monitor_repository.count_by_user(user)
+        if monitor_count > plan.max_monitors:
+            raise ValidationError(
+                f"Planul {plan.name} permite cel mult {plan.max_monitors} monitoare, iar clientul are {monitor_count}. "
+                f"Șterge {monitor_count - plan.max_monitors} monitoare înainte de schimbarea planului."
+            )
 
         current = self.repository.get_active_subscription_for_user(user)
         if current:

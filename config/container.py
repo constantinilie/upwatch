@@ -40,7 +40,12 @@ class Container(containers.DeclarativeContainer):
 
     # Business layer
     credit_service = providers.Factory(CreditService, repository=credit_repository)
-    billing_service = providers.Factory(BillingService, repository=billing_repository, credit_service=credit_service)
+    billing_service = providers.Factory(
+        BillingService,
+        repository=billing_repository,
+        credit_service=credit_service,
+        monitor_repository=monitor_repository,
+    )
     account_service = providers.Factory(AccountService, repository=account_repository, billing_service=billing_service)
     audit_service = providers.Factory(AuditService, repository=audit_repository)
     monitor_service = providers.Factory(MonitorService, repository=monitor_repository, billing_service=billing_service)
