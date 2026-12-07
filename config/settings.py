@@ -195,7 +195,7 @@ CACHES = {
 }
 
 
-# Logging (Lab 11): console + logs/upwatch.log, a new file every midnight, the last 14 days kept.
+# Logging (Lab 11): console + logs/upwatch.log, a new file every midnight, the last 14 days kept; CRITICAL also goes to Slack.
 # Services log their main operations (INFO), refused actions (WARNING) and failures (ERROR, with traceback).
 
 LOG_DIR = BASE_DIR / "logs"
@@ -219,9 +219,16 @@ LOGGING = {
             # open; logging goes on in the same file. Give each process its own file if that matters.
             "delay": True,
         },
+        # CRITICAL lines only (the app cannot do its job), posted to Slack; off when the URL is empty.
+        "slack": {
+            "class": "config.slack.SlackHandler",
+            "level": "CRITICAL",
+            "webhook_url": env("SLACK_WEBHOOK_URL", default=""),
+            "formatter": "simple",
+        },
     },
     "loggers": {
-        **{name: {"handlers": ["console", "file"], "level": env("LOG_LEVEL", default="INFO")} for name in APP_LOGGERS},
+        **{name: {"handlers": ["console", "file", "slack"], "level": env("LOG_LEVEL", default="INFO")} for name in APP_LOGGERS},
         "django.request": {"handlers": ["file"], "level": "ERROR"},  # every 500, with its traceback
     },
 }
