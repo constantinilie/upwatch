@@ -18,7 +18,12 @@ class MonitorRepository:
         return Monitor.objects.filter(is_deleted=False)
 
     def _with_details(self):
-        return self._not_deleted().select_related("user").annotate(incident_count=Count("incidents"))
+        return (
+            self._not_deleted()
+            .select_related("user")
+            .prefetch_related("alert_channels")
+            .annotate(incident_count=Count("incidents"))
+        )
 
     def get_all(self, status=None, search=None):
         """Monitors, with the owner and incident count; optionally filtered by status / search."""

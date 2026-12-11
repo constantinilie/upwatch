@@ -228,9 +228,12 @@ Comenzi utile:
 | POST | `/auth/register/`, `/auth/token/`, `/auth/token/refresh/` | cont nou, login, reîmprospătarea tokenului |
 | GET | `/auth/me/` | clientul curent, cu planul și funcționalitățile |
 | GET, POST | `/monitors/` | lista paginată (`?status=`, `?search=`, `?page=`), adăugare |
-| GET, PUT, DELETE | `/monitors/<id>/` | detalii, modificare (inclusiv `request_headers`, trimise la fiecare verificare), ștergere logică |
+| GET, PUT, DELETE | `/monitors/<id>/` | detalii, modificare (inclusiv `request_headers`, trimise la fiecare verificare, și `alert_channel_ids`, canalele care primesc alertele), ștergere logică |
 | GET | `/monitors/<id>/history/` | uptime și timp mediu de răspuns pe 24 h, ultimele 20 de verificări, ultimele 10 incidente |
 | GET | `/plans/` | catalogul de planuri (public, din cache) |
 | POST | `/plans/<id>/subscribe/` | schimbarea planului (`{"billing_cycle": "monthly" \| "yearly"}`) |
 | GET | `/credits/`, `/credits/transactions/`, `/credits/packs/` | sold, istoric, pachete |
 | POST | `/credits/packs/<id>/buy/` | cumpărarea unui pachet |
+| GET, POST | `/alerts/channels/` | canalele de alertă ale clientului (URL-ul webhook-ului se vede doar trunchiat), adăugare |
+| DELETE | `/alerts/channels/<id>/` | ștergerea unui canal |
+| POST | `/alerts/channels/<id>/test/` | trimite un mesaj de test pe canal (400 cu eroarea dacă nu ajunge) |

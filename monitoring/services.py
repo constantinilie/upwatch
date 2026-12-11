@@ -103,14 +103,29 @@ class MonitorService:
                 f"Ai atins limita de {plan.max_monitors} monitoare a planului {plan.name}. Alege un plan superior."
             )
         self._check_interval(plan, data.get("interval_sec", Monitor._meta.get_field("interval_sec").default))
-        return self.monitor_create({**data, "user": user})
+        channels = self._picked_channels(user, data)
+        monitor = self.monitor_create({**data, "user": user})
+        # Without an explicit choice a new monitor alerts on every channel the client has.
+        self.alert_service.set_monitor_channels(
+            monitor, self.alert_service.channel_list(user) if channels is None else channels
+        )
+        return monitor
 
     def monitor_update_for_user(self, monitor, data):
         """Update from the client API: the same interval and feature rules as on create."""
         plan = self._active_plan(monitor.user)
         self._check_feature(plan, data.get("monitor_type", monitor.monitor_type))
         self._check_interval(plan, data.get("interval_sec", monitor.interval_sec))
-        return self.monitor_update(monitor, data)
+        channels = self._picked_channels(monitor.user, data)
+        monitor = self.monitor_update(monitor, data)
+        if channels is not None:  # a body without alert_channel_ids keeps the current channels
+            self.alert_service.set_monitor_channels(monitor, channels)
+        return monitor
+
+    def _picked_channels(self, user, data):
+        """Pops alert_channel_ids from the body: None if absent, else the client's channels with those ids."""
+        channel_ids = data.pop("alert_channel_ids", None)
+        return None if channel_ids is None else self.alert_service.channels_for_monitor(user, channel_ids)
 
     def monitor_set_active(self, monitor, is_active):
         """Pauses / resumes a monitor (e.g. an abusive one or one that targets the wrong site).

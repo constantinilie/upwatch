@@ -18,6 +18,7 @@ class MonitorSummarySerializer(serializers.ModelSerializer):
     is_paused = serializers.SerializerMethodField()
     incident_count = serializers.IntegerField(read_only=True)  # annotation from the repository
     estimated_monthly_credits = serializers.SerializerMethodField()
+    alert_channel_ids = serializers.SerializerMethodField()
 
     class Meta:
         model = Monitor
@@ -25,7 +26,11 @@ class MonitorSummarySerializer(serializers.ModelSerializer):
         fields = [
             "id", "name", "url", "type", "keyword", "http_method", "interval_sec",
             "status", "is_paused", "last_checked_at", "incident_count", "estimated_monthly_credits",
+            "alert_channel_ids",
         ]
+
+    def get_alert_channel_ids(self, monitor):
+        return [channel.pk for channel in monitor.alert_channels.all()]  # prefetched by the repository
 
     def get_is_paused(self, monitor):
         return not monitor.is_active
@@ -68,6 +73,11 @@ class MonitorSerializer(serializers.ModelSerializer):
     monitor_type_label = serializers.CharField(source="get_monitor_type_display", read_only=True)
     status_label = serializers.CharField(source="get_status_display", read_only=True)
     incident_count = serializers.IntegerField(read_only=True)  # annotation from the repository
+    # The channels that get this monitor's alerts; omitted on create = all of the client's channels,
+    # omitted on update = unchanged. Ownership is checked in AlertService.
+    alert_channel_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1), required=False, max_length=100, write_only=True
+    )
 
     class Meta:
         model = Monitor
@@ -81,6 +91,7 @@ class MonitorSerializer(serializers.ModelSerializer):
             "http_method",
             "expected_status_code",
             "request_headers",
+            "alert_channel_ids",
             "interval_sec",
             "timeout_sec",
             "is_active",
@@ -96,6 +107,11 @@ class MonitorSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "is_active", "status", "last_checked_at", "last_status_change_at", "created_at", "updated_at",
         ]
+
+    def to_representation(self, monitor):
+        data = super().to_representation(monitor)
+        data["alert_channel_ids"] = [channel.pk for channel in monitor.alert_channels.all()]
+        return data
 
     def validate_request_headers(self, headers):
         """Extra headers sent with every check (e.g. Authorization for a private health endpoint): text → text."""
