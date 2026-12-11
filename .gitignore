@@ -221,3 +221,6 @@ __marimo__/
 
 # Lab 11: log files and the file cache
 logs/
+
+# Demo site: the flag simulate_site_down.bat creates
+demo/site_down.flag

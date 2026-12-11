@@ -179,6 +179,14 @@ Cerințe: Python 3.12+ (testat cu 3.14), PostgreSQL 17, Node.js 22+ (testat cu 2
 4. Motorul de verificări pornește singur odată cu `runserver`, pe un fir de execuție separat, și verifică
    monitoarele scadente la fiecare 30 de secunde (`CHECK_INTERVAL_SEC` în `.env`). Nu e nevoie de altă comandă.
 
+**Pornire rapidă (Windows):** după instalare, dublu-click pe `start.bat` din rădăcina proiectului. Aplică migrările,
+pornește API-ul (cu verificările), panoul clientului și site-ul demo (`demo/demo_site.py`, `http://127.0.0.1:8765/`),
+deschide browserul și afișează datele monitorului demo. PostgreSQL trebuie să ruleze deja.
+
+**Demo cădere:** adaugă în contul de prezentare monitorul `http://127.0.0.1:8765/` (HTTP, GET, cod 200), apoi rulează
+`simulate_site_down.bat`. Site-ul demo răspunde HTTP 503 până apeși o tastă: în 30-60 de secunde monitorul devine
+DOWN și pleacă alertele, iar după tastă revine UP și pleacă alerta de revenire.
+
 Comenzi utile:
 
 | Comandă | Ce face |
