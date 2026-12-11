@@ -19,6 +19,9 @@ export function AppLayout() {
             <NavLink to={paths.monitors} end className={navLinkClass}>
               Monitoare
             </NavLink>
+            <NavLink to={paths.alerts} className={navLinkClass}>
+              Alerte
+            </NavLink>
             <NavLink to={paths.plans} className={navLinkClass}>
               Planuri
             </NavLink>

@@ -1,4 +1,5 @@
 import { useNavigate, useParams } from 'react-router'
+import { useAlertChannels } from '@/features/alerts'
 import { useAuth } from '@/features/auth'
 import { ApiError } from '@/shared/api/ApiError'
 import { getErrorMessage } from '@/shared/api/errorMessages'
@@ -24,6 +25,7 @@ function MonitorEdit({ id }: { id: number }) {
   const navigate = useNavigate()
   const { data: monitor, isPending, isError, error } = useMonitor(id)
   const updateMonitor = useUpdateMonitor(id)
+  const alertChannels = useAlertChannels()
 
   function handleSubmit(input: MonitorInput) {
     updateMonitor.mutate(input, { onSuccess: () => navigate(paths.monitor(id)) })
@@ -49,9 +51,11 @@ function MonitorEdit({ id }: { id: number }) {
             keyword: monitor.keyword,
             http_method: monitor.http_method,
             interval_sec: monitor.interval_sec,
+            alert_channel_ids: monitor.alert_channel_ids,
           }}
           minIntervalSec={user?.plan?.min_check_interval_sec}
           planFeatures={user?.plan?.features}
+          alertChannels={alertChannels.data}
           error={updateMonitor.error}
           isSubmitting={updateMonitor.isPending}
           submitLabel="Salvează"

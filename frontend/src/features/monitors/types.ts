@@ -16,6 +16,8 @@ export interface MonitorSummary {
   last_checked_at: string | null
   incident_count: number
   estimated_monthly_credits: number
+  /** Ids of the alert channels that get this monitor's alerts. */
+  alert_channel_ids: number[]
 }
 
 /** Body of POST /monitors/ and PUT /monitors/<id>/. */
@@ -26,6 +28,8 @@ export interface MonitorInput {
   keyword: string
   http_method: HttpMethod
   interval_sec: number
+  /** Omitted on create = all of the client's channels; omitted on update = unchanged. */
+  alert_channel_ids?: number[]
 }
 
 /** Response of POST / PUT: the full monitor, including its configuration. */
