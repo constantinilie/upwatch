@@ -1,4 +1,4 @@
-import type { HttpMethod, MonitorStatus, MonitorType } from './types'
+import type { HttpMethod, IncidentStatus, MonitorStatus, MonitorType } from './types'
 
 export const MONITOR_STATUS_LABELS: Record<MonitorStatus, string> = {
   pending: 'În așteptare',
@@ -45,4 +45,17 @@ export function parseMonitorStatus(value: string | null | undefined): MonitorSta
 export function parseMonitorId(value: string | undefined): number | undefined {
   const id = Number(value)
   return Number.isInteger(id) && id > 0 ? id : undefined
+}
+
+export const INCIDENT_STATUS_LABELS: Record<IncidentStatus, string> = {
+  ongoing: 'În desfășurare',
+  resolved: 'Rezolvat',
+}
+
+/** 3725 → "1 h 2 min"; under a minute → "45 s". */
+export function formatDuration(seconds: number) {
+  if (seconds < 60) return `${seconds} s`
+  const hours = Math.floor(seconds / 3600)
+  const minutes = Math.floor((seconds % 3600) / 60)
+  return hours ? `${hours} h ${minutes} min` : `${minutes} min`
 }

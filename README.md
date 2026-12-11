@@ -228,6 +228,7 @@ Comenzi utile:
 | GET | `/auth/me/` | clientul curent, cu planul și funcționalitățile |
 | GET, POST | `/monitors/` | lista paginată (`?status=`, `?search=`, `?page=`), adăugare |
 | GET, PUT, DELETE | `/monitors/<id>/` | detalii, modificare (inclusiv `request_headers`, trimise la fiecare verificare), ștergere logică |
+| GET | `/monitors/<id>/history/` | uptime și timp mediu de răspuns pe 24 h, ultimele 20 de verificări, ultimele 10 incidente |
 | GET | `/plans/` | catalogul de planuri (public, din cache) |
 | POST | `/plans/<id>/subscribe/` | schimbarea planului (`{"billing_cycle": "monthly" \| "yearly"}`) |
 | GET | `/credits/`, `/credits/transactions/`, `/credits/packs/` | sold, istoric, pachete |

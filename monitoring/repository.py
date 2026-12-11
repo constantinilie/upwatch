@@ -4,7 +4,7 @@ The only place that queries Monitor and Incident through the ORM. No business ru
 """
 from datetime import timedelta
 
-from django.db.models import Count, DateTimeField, ExpressionWrapper, F, Q
+from django.db.models import Avg, Count, DateTimeField, ExpressionWrapper, F, Q
 from django.utils import timezone
 
 from .models import CheckResult, Incident, Monitor
@@ -104,6 +104,17 @@ class MonitorRepository:
             status_code=outcome.status_code,
             response_time_ms=outcome.response_time_ms,
             error_message=outcome.error_message,
+        )
+
+    def get_recent_checks(self, monitor, limit):
+        return CheckResult.objects.filter(monitor=monitor).order_by("-checked_at")[:limit]
+
+    def get_check_stats_since(self, monitor, since):
+        """{"total", "up", "avg_response_ms"} over the checks since `since` (the average counts only successful checks)."""
+        return CheckResult.objects.filter(monitor=monitor, checked_at__gte=since).aggregate(
+            total=Count("id"),
+            up=Count("id", filter=Q(is_up=True)),
+            avg_response_ms=Avg("response_time_ms", filter=Q(is_up=True)),
         )
 
     def save_check_state(self, monitor, status, checked_at, status_changed):

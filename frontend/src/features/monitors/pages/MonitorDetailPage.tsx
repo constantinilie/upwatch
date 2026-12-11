@@ -10,10 +10,12 @@ import { Spinner } from '@/shared/components/Spinner'
 import { paths } from '@/shared/config/paths'
 import { formatDateTime } from '@/shared/lib/formatDate'
 import { formatNumber } from '@/shared/lib/formatNumber'
+import { CheckTable } from '../components/CheckTable'
+import { IncidentTable } from '../components/IncidentTable'
 import { MonitorLoadError } from '../components/MonitorLoadError'
 import { MonitorStatusBadge } from '../components/MonitorStatusBadge'
 import { MONITOR_NOT_FOUND_MESSAGE, MONITOR_TYPE_LABELS, parseMonitorId } from '../constants'
-import { useDeleteMonitor, useMonitor } from '../queries'
+import { useDeleteMonitor, useMonitor, useMonitorHistory } from '../queries'
 import styles from './MonitorDetailPage.module.css'
 
 export function MonitorDetailPage() {
@@ -87,6 +89,38 @@ function MonitorDetails({ id }: { id: number }) {
           <dd>{monitor.incident_count}</dd>
         </dl>
       </Card>
+      <MonitorHistorySection id={monitor.id} />
+    </>
+  )
+}
+
+function MonitorHistorySection({ id }: { id: number }) {
+  const { data: history, isPending, isError, error } = useMonitorHistory(id)
+
+  if (isPending) return <Spinner />
+  if (isError) return <Alert>{getErrorMessage(error)}</Alert>
+
+  return (
+    <>
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Ultimele 24 de ore</h2>
+        <dl className={styles.details}>
+          <dt>Uptime</dt>
+          <dd>{history.uptime_24h === null ? '—' : `${history.uptime_24h}%`}</dd>
+          <dt>Timp mediu de răspuns</dt>
+          <dd>
+            {history.avg_response_ms_24h === null ? '—' : `${history.avg_response_ms_24h} ms`}
+          </dd>
+        </dl>
+      </section>
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Incidente</h2>
+        <IncidentTable incidents={history.incidents} />
+      </section>
+      <section className={styles.section}>
+        <h2 className={styles.heading}>Ultimele verificări</h2>
+        <CheckTable checks={history.checks} />
+      </section>
     </>
   )
 }

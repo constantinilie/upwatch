@@ -1,6 +1,6 @@
 import { api } from '@/shared/api/httpClient'
 import type { Page } from '@/shared/api/pagination'
-import type { Monitor, MonitorFilters, MonitorInput, MonitorSummary } from './types'
+import type { Monitor, MonitorFilters, MonitorHistory, MonitorInput, MonitorSummary } from './types'
 
 /** One page of the client's monitors, optionally filtered by status and a name / URL search. */
 export function fetchMonitors(filters: MonitorFilters, signal?: AbortSignal) {
@@ -13,6 +13,11 @@ export function fetchMonitors(filters: MonitorFilters, signal?: AbortSignal) {
 /** One of the client's monitors; 404 also when it belongs to another client. */
 export function fetchMonitor(id: number, signal?: AbortSignal) {
   return api.get<MonitorSummary>(`/monitors/${id}/`, { signal })
+}
+
+/** Uptime and response time over 24 h, the latest checks and incidents of one of the client's monitors. */
+export function fetchMonitorHistory(id: number, signal?: AbortSignal) {
+  return api.get<MonitorHistory>(`/monitors/${id}/history/`, { signal })
 }
 
 /** Creates a monitor; plan limits are checked by the API (400 with field errors). */

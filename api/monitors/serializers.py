@@ -2,7 +2,7 @@
 from rest_framework import serializers
 
 from credits.services import CreditService
-from monitoring.models import Monitor
+from monitoring.models import CheckResult, Incident, Monitor
 
 MAX_REQUEST_HEADERS = 20
 
@@ -32,6 +32,27 @@ class MonitorSummarySerializer(serializers.ModelSerializer):
 
     def get_estimated_monthly_credits(self, monitor):
         return CreditService.estimated_monthly_cost(monitor.monitor_type, monitor.interval_sec)
+
+
+class CheckResultSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = CheckResult
+        fields = ["id", "checked_at", "is_up", "status_code", "response_time_ms", "error_message"]
+
+
+class IncidentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Incident
+        fields = ["id", "status", "cause", "started_at", "resolved_at", "duration_sec"]
+
+
+class MonitorHistorySerializer(serializers.Serializer):
+    """Response of GET /monitors/<id>/history/ (MonitorService.monitor_history)."""
+
+    uptime_24h = serializers.FloatField(allow_null=True)
+    avg_response_ms_24h = serializers.IntegerField(allow_null=True)
+    checks = CheckResultSerializer(many=True)
+    incidents = IncidentSerializer(many=True)
 
 
 class MonitorSerializer(serializers.ModelSerializer):

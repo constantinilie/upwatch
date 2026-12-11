@@ -1,5 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { createMonitor, deleteMonitor, fetchMonitor, fetchMonitors, updateMonitor } from './api'
+import {
+  createMonitor,
+  deleteMonitor,
+  fetchMonitor,
+  fetchMonitorHistory,
+  fetchMonitors,
+  updateMonitor,
+} from './api'
 import type { MonitorFilters, MonitorInput } from './types'
 
 /** Cache keys for monitors, defined once and reused for invalidation. */
@@ -7,6 +14,7 @@ export const monitorKeys = {
   all: ['monitors'] as const,
   list: (filters: MonitorFilters) => [...monitorKeys.all, 'list', filters] as const,
   detail: (id: number) => [...monitorKeys.all, 'detail', id] as const,
+  history: (id: number) => [...monitorKeys.all, 'history', id] as const,
 }
 
 export function useMonitors(filters: MonitorFilters) {
@@ -22,6 +30,17 @@ export function useMonitor(id: number) {
   return useQuery({
     queryKey: monitorKeys.detail(id),
     queryFn: ({ signal }) => fetchMonitor(id, signal),
+  })
+}
+
+// The check engine runs every 30 s, so the history page refreshes at the same pace.
+const HISTORY_REFRESH_MS = 30_000
+
+export function useMonitorHistory(id: number) {
+  return useQuery({
+    queryKey: monitorKeys.history(id),
+    queryFn: ({ signal }) => fetchMonitorHistory(id, signal),
+    refetchInterval: HISTORY_REFRESH_MS,
   })
 }
 

@@ -6,6 +6,8 @@ import logging
 from itertools import groupby
 
 from django.core.exceptions import ValidationError
+from datetime import timedelta
+
 from django.db import transaction
 from django.utils import timezone
 
@@ -14,6 +16,10 @@ from credits.services import CreditService
 from .models import Incident, Monitor
 
 logger = logging.getLogger(__name__)
+
+HISTORY_CHECKS = 20
+HISTORY_INCIDENTS = 10
+UPTIME_WINDOW = timedelta(hours=24)
 
 # Monitor types that only some plans include (Feature.code that unlocks each one).
 FEATURE_FOR_TYPE = {Monitor.Type.KEYWORD: "keyword_monitoring", Monitor.Type.SSL: "ssl_monitoring"}
@@ -132,6 +138,19 @@ class MonitorService:
             for monitor in self.repository.get_by_user(user)
             if monitor.is_active
         )
+
+    def monitor_history(self, monitor):
+        """What the client sees on the monitor page: uptime and average response time over the last 24 h,
+        the latest checks and the latest incidents. Uptime is None before the first check."""
+        stats = self.repository.get_check_stats_since(monitor, timezone.now() - UPTIME_WINDOW)
+        uptime = round(100 * stats["up"] / stats["total"], 2) if stats["total"] else None
+        avg = stats["avg_response_ms"]
+        return {
+            "uptime_24h": uptime,
+            "avg_response_ms_24h": round(avg) if avg is not None else None,
+            "checks": self.repository.get_recent_checks(monitor, HISTORY_CHECKS),
+            "incidents": self.repository.get_incidents_for_monitor(monitor)[:HISTORY_INCIDENTS],
+        }
 
     def monitor_status_counts(self):
         return self.repository.count_monitors_by_status()

@@ -47,3 +47,32 @@ export interface MonitorFilters {
   search?: string
   page?: number
 }
+
+export type IncidentStatus = 'ongoing' | 'resolved'
+
+/** One check of a monitor (CheckResult in the API). */
+export interface CheckResult {
+  id: number
+  checked_at: string
+  is_up: boolean
+  status_code: number | null
+  response_time_ms: number | null
+  error_message: string
+}
+
+export interface Incident {
+  id: number
+  status: IncidentStatus
+  cause: string
+  started_at: string
+  resolved_at: string | null
+  duration_sec: number | null
+}
+
+/** Response of GET /monitors/<id>/history/: uptime and checks are null / empty before the first check. */
+export interface MonitorHistory {
+  uptime_24h: number | null
+  avg_response_ms_24h: number | null
+  checks: CheckResult[]
+  incidents: Incident[]
+}

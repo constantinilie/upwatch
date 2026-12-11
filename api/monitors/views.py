@@ -15,7 +15,7 @@ from rest_framework.views import APIView
 from config.container import Container
 from monitoring.services import MonitorService
 
-from .serializers import MonitorSerializer, MonitorSummarySerializer
+from .serializers import MonitorHistorySerializer, MonitorSerializer, MonitorSummarySerializer
 
 PAGE_SIZE = 10
 
@@ -100,3 +100,14 @@ class MonitorDetailAPIView(MonitorAPIView):
             return _not_found(pk)
         _save(self.monitor_service.monitor_delete, monitor)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MonitorHistoryAPIView(MonitorAPIView):
+    """/api/v1/monitors/<id>/history/"""
+
+    def get(self, request, pk):
+        """Uptime and average response time (24 h), the last 20 checks and the last 10 incidents; 404 if not the client's."""
+        monitor = self.monitor_service.monitor_get_for_user(pk, request.user)
+        if monitor is None:
+            return _not_found(pk)
+        return Response(MonitorHistorySerializer(self.monitor_service.monitor_history(monitor)).data)
