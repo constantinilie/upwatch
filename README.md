@@ -187,6 +187,9 @@ deschide browserul și afișează datele monitorului demo. PostgreSQL trebuie s�
 `simulate_site_down.bat`. Site-ul demo răspunde HTTP 503 până apeși o tastă: în 30-60 de secunde monitorul devine
 DOWN și pleacă alertele, iar după tastă revine UP și pleacă alerta de revenire.
 
+**Demo log CRITICAL:** `simulate_critical_log.bat` scrie un log CRITICAL simulat; cu `SLACK_WEBHOOK_URL` setat în
+`.env`, mesajul apare în canalul Slack în câteva secunde (și în `logs/upwatch.log`).
+
 Comenzi utile:
 
 | Comandă | Ce face |
