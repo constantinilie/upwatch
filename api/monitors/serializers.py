@@ -19,6 +19,9 @@ class MonitorSummarySerializer(serializers.ModelSerializer):
     incident_count = serializers.IntegerField(read_only=True)  # annotation from the repository
     estimated_monthly_credits = serializers.SerializerMethodField()
     alert_channel_ids = serializers.SerializerMethodField()
+    # Only in the list (the view passes context["recent"]); the detail page uses /history/ instead.
+    recent_checks = serializers.SerializerMethodField()
+    avg_response_ms = serializers.SerializerMethodField()
 
     class Meta:
         model = Monitor
@@ -26,8 +29,20 @@ class MonitorSummarySerializer(serializers.ModelSerializer):
         fields = [
             "id", "name", "url", "type", "keyword", "http_method", "interval_sec",
             "status", "is_paused", "last_checked_at", "incident_count", "estimated_monthly_credits",
-            "alert_channel_ids",
+            "alert_channel_ids", "recent_checks", "avg_response_ms",
         ]
+
+    def _recent(self, monitor):
+        return self.context.get("recent", {}).get(monitor.pk, {"checks": [], "avg_response_ms": None})
+
+    def get_recent_checks(self, monitor):
+        return [
+            {"checked_at": c["checked_at"], "is_up": c["is_up"], "response_time_ms": c["response_time_ms"]}
+            for c in self._recent(monitor)["checks"]
+        ]
+
+    def get_avg_response_ms(self, monitor):
+        return self._recent(monitor)["avg_response_ms"]
 
     def get_alert_channel_ids(self, monitor):
         return [channel.pk for channel in monitor.alert_channels.all()]  # prefetched by the repository

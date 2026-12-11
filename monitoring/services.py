@@ -20,6 +20,7 @@ from .models import Incident, Monitor
 logger = logging.getLogger(__name__)
 
 HISTORY_CHECKS = 20
+DASHBOARD_CHECKS = 40  # checks drawn in each dashboard card
 HISTORY_INCIDENTS = 10
 UPTIME_WINDOW = timedelta(hours=24)
 
@@ -41,11 +42,22 @@ class MonitorService:
             status = None
         return self.repository.get_all(status, (search or "").strip() or None)
 
-    def monitor_list_for_user(self, user, status=None, search=None):
-        """A client's monitors (back office client page, client API)."""
+    def monitor_list_for_user(self, user, status=None, search=None, sort="name"):
+        """A client's monitors (back office client page, client API); sort = name | status | last_checked."""
         if status not in Monitor.Status.values:
             status = None
-        return self.repository.get_by_user(user, status, (search or "").strip() or None)
+        return self.repository.get_by_user(user, status, (search or "").strip() or None, sort)
+
+    def recent_checks_by_monitor(self, monitors):
+        """{monitor id: {"checks": the last DASHBOARD_CHECKS checks oldest first, "avg_response_ms": average
+        response time of the successful ones}} for a dashboard page."""
+        result = {monitor.pk: {"checks": [], "avg_response_ms": None} for monitor in monitors}
+        for check in self.repository.get_recent_checks_for_monitors(list(result), DASHBOARD_CHECKS):
+            result[check["monitor_id"]]["checks"].insert(0, check)  # rows come newest first
+        for entry in result.values():
+            times = [c["response_time_ms"] for c in entry["checks"] if c["is_up"] and c["response_time_ms"] is not None]
+            entry["avg_response_ms"] = round(sum(times) / len(times)) if times else None
+        return result
 
     def monitor_get(self, pk):
         """Details / Edit: a monitor by id, or None."""

@@ -227,7 +227,7 @@ Comenzi utile:
 |---|---|---|
 | POST | `/auth/register/`, `/auth/token/`, `/auth/token/refresh/` | cont nou, login, reîmprospătarea tokenului |
 | GET | `/auth/me/` | clientul curent, cu planul și funcționalitățile |
-| GET, POST | `/monitors/` | lista paginată (`?status=`, `?search=`, `?page=`), adăugare |
+| GET, POST | `/monitors/` | lista paginată, 12 pe pagină (`?status=`, `?search=`, `?sort=name\|status\|last_checked`, `?page=`), cu ultimele 40 de verificări și timpul mediu de răspuns ale fiecărui monitor; adăugare |
 | GET, PUT, DELETE | `/monitors/<id>/` | detalii, modificare (inclusiv `request_headers`, trimise la fiecare verificare, și `alert_channel_ids`, canalele care primesc alertele), ștergere logică |
 | GET | `/monitors/<id>/history/` | uptime și timp mediu de răspuns pe 24 h, ultimele 20 de verificări, ultimele 10 incidente |
 | GET | `/plans/` | catalogul de planuri (public, din cache) |

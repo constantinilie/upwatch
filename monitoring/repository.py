@@ -4,10 +4,22 @@ The only place that queries Monitor and Incident through the ORM. No business ru
 """
 from datetime import timedelta
 
-from django.db.models import Avg, Count, DateTimeField, ExpressionWrapper, F, Q
+from django.db.models import Avg, Case, Count, DateTimeField, ExpressionWrapper, F, IntegerField, Q, Value, When, Window
+from django.db.models.functions import RowNumber
 from django.utils import timezone
 
 from .models import CheckResult, Incident, Monitor
+
+
+# Dashboard order for "status": problems first.
+STATUS_RANK = Case(
+    When(status=Monitor.Status.DOWN, then=Value(0)),
+    When(status=Monitor.Status.PENDING, then=Value(1)),
+    When(status=Monitor.Status.UP, then=Value(2)),
+    default=Value(3),
+    output_field=IntegerField(),
+)
+SORT_ORDERS = {"name": ["name"], "status": [STATUS_RANK, "name"], "last_checked": [F("last_checked_at").desc(nulls_last=True), "name"]}
 
 
 class MonitorRepository:
@@ -36,14 +48,14 @@ class MonitorRepository:
             )
         return monitors.order_by("user__email", "name")
 
-    def get_by_user(self, user, status=None, search=None):
-        """A client's monitors; optionally filtered by status / search (name, URL)."""
+    def get_by_user(self, user, status=None, search=None, sort="name"):
+        """A client's monitors; optionally filtered by status / search (name, URL), ordered by SORT_ORDERS[sort]."""
         monitors = self._with_details().filter(user=user)
         if status:
             monitors = monitors.filter(status=status)
         if search:
             monitors = monitors.filter(Q(name__icontains=search) | Q(url__icontains=search))
-        return monitors.order_by("name")
+        return monitors.order_by(*SORT_ORDERS.get(sort, SORT_ORDERS["name"]))
 
     def get_by_id(self, pk):
         """A monitor by id, or None if it does not exist."""
@@ -113,6 +125,16 @@ class MonitorRepository:
 
     def get_recent_checks(self, monitor, limit):
         return CheckResult.objects.filter(monitor=monitor).order_by("-checked_at")[:limit]
+
+    def get_recent_checks_for_monitors(self, monitor_ids, limit):
+        """The last `limit` checks of each monitor, in one query (ROW_NUMBER per monitor), newest first."""
+        return (
+            CheckResult.objects.filter(monitor_id__in=monitor_ids)
+            .annotate(row=Window(RowNumber(), partition_by=F("monitor_id"), order_by=F("checked_at").desc()))
+            .filter(row__lte=limit)
+            .values("monitor_id", "checked_at", "is_up", "response_time_ms")
+            .order_by("monitor_id", "-checked_at")
+        )
 
     def get_check_stats_since(self, monitor, since):
         """{"total", "up", "avg_response_ms"} over the checks since `since` (the average counts only successful checks)."""

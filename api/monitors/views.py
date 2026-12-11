@@ -17,7 +17,7 @@ from monitoring.services import MonitorService
 
 from .serializers import MonitorHistorySerializer, MonitorSerializer, MonitorSummarySerializer
 
-PAGE_SIZE = 10
+PAGE_SIZE = 12  # a full dashboard grid of 3 or 4 cards per row
 
 
 def _not_found(pk):
@@ -47,17 +47,22 @@ class MonitorListAPIView(MonitorAPIView):
     def get(self, request):
         """Get: one page of the client's monitors → {count, page, num_pages, results}.
 
-        Optional ?status=pending|up|down|paused, ?search=text (name, URL) and ?page=N (out of range → last page).
+        Optional ?status=pending|up|down|paused, ?search=text (name, URL), ?sort=name|status|last_checked
+        and ?page=N (out of range → last page). Each monitor carries its last 40 checks for the dashboard bar.
         """
         monitors = self.monitor_service.monitor_list_for_user(
-            request.user, request.query_params.get("status"), request.query_params.get("search")
+            request.user,
+            request.query_params.get("status"),
+            request.query_params.get("search"),
+            request.query_params.get("sort", "name"),
         )
         page = Paginator(monitors, PAGE_SIZE).get_page(request.query_params.get("page"))
+        recent = self.monitor_service.recent_checks_by_monitor(page.object_list)
         return Response({
             "count": page.paginator.count,
             "page": page.number,
             "num_pages": page.paginator.num_pages,
-            "results": MonitorSummarySerializer(page, many=True).data,
+            "results": MonitorSummarySerializer(page, many=True, context={"recent": recent}).data,
         })
 
     def post(self, request):
