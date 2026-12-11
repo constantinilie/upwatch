@@ -141,9 +141,25 @@ STATIC_URL = 'static/'
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration
 
+# Alert emails: printed to the console by default (development). For real delivery set e.g.
+# EMAIL_URL=smtp+tls://user:app-password@smtp.gmail.com:587 in .env.
+_email = env.email_url_config(env("EMAIL_URL", default="consolemail://"))
 MAILERS = {
-    'default': {
-        'BACKEND': 'django.core.mail.backends.console.EmailBackend',
+    "default": {
+        "BACKEND": _email["EMAIL_BACKEND"],
+        "OPTIONS": {
+            key: value
+            for key, value in {
+                "host": _email["EMAIL_HOST"],
+                "port": _email["EMAIL_PORT"],
+                "username": _email["EMAIL_HOST_USER"],
+                "password": _email["EMAIL_HOST_PASSWORD"],
+                "use_tls": _email.get("EMAIL_USE_TLS"),
+                "use_ssl": _email.get("EMAIL_USE_SSL"),
+                "timeout": 10,
+            }.items()
+            if value is not None and _email["EMAIL_HOST"]  # the console backend takes no SMTP options
+        },
     },
 }
 
@@ -182,6 +198,11 @@ SIMPLE_JWT = {
 }
 
 
+# Alerts: FRONTEND_URL builds the links in alert messages.
+DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="UpWatch <alerts@upwatch.local>")
+FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173").rstrip("/")
+
+
 # Check engine: `runserver` runs the checks in a background thread every CHECK_INTERVAL_SEC seconds.
 # Set RUN_CHECKS_WITH_SERVER=False when `run_checks --loop` runs as its own service (production),
 # so the checks do not run twice.
@@ -207,7 +228,7 @@ CACHES = {
 
 LOG_DIR = BASE_DIR / "logs"
 LOG_DIR.mkdir(exist_ok=True)
-APP_LOGGERS = ["accounts", "api", "billing", "config", "credits", "monitoring"]
+APP_LOGGERS = ["accounts", "alerts", "api", "billing", "config", "credits", "monitoring"]
 
 LOGGING = {
     "version": 1,

@@ -4,10 +4,12 @@ from django.utils import timezone
 
 
 class AlertChannel(models.Model):
-    """Where alerts go: an email address or a webhook URL."""
+    """Where alerts go: an email address, a Discord / Slack webhook or any webhook URL."""
 
     class Type(models.TextChoices):
         EMAIL = "email", "Email"
+        DISCORD = "discord", "Discord"
+        SLACK = "slack", "Slack"
         WEBHOOK = "webhook", "Webhook"
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="alert_channels")

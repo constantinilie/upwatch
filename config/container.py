@@ -12,6 +12,8 @@ from dependency_injector import containers, providers
 
 from accounts.repository import AccountRepository
 from accounts.services import AccountService
+from alerts.repository import AlertRepository
+from alerts.services import AlertService
 from audit.repository import AuditRepository
 from audit.services import AuditService
 from config.cache import CacheService
@@ -32,6 +34,7 @@ class Container(containers.DeclarativeContainer):
 
     # Data access layer
     account_repository = providers.Singleton(AccountRepository)
+    alert_repository = providers.Singleton(AlertRepository)
     audit_repository = providers.Singleton(AuditRepository)
     billing_repository = providers.Singleton(BillingRepository)
     credit_repository = providers.Singleton(CreditRepository)
@@ -51,7 +54,12 @@ class Container(containers.DeclarativeContainer):
     )
     account_service = providers.Factory(AccountService, repository=account_repository, billing_service=billing_service)
     audit_service = providers.Factory(AuditService, repository=audit_repository)
-    monitor_service = providers.Factory(MonitorService, repository=monitor_repository, billing_service=billing_service)
+    alert_service = providers.Factory(
+        AlertService, repository=alert_repository, billing_service=billing_service, monitor_repository=monitor_repository
+    )
+    monitor_service = providers.Factory(
+        MonitorService, repository=monitor_repository, billing_service=billing_service, alert_service=alert_service
+    )
     status_page_service = providers.Factory(StatusPageService, repository=status_page_repository)
     check_service = providers.Factory(
         CheckService,
@@ -59,4 +67,5 @@ class Container(containers.DeclarativeContainer):
         checker=http_checker,
         billing_service=billing_service,
         credit_service=credit_service,
+        alert_service=alert_service,
     )

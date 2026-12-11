@@ -13,6 +13,8 @@ from django.utils import timezone
 
 from credits.services import CreditService
 
+from alerts.models import AlertEvent
+
 from .models import Incident, Monitor
 
 logger = logging.getLogger(__name__)
@@ -26,9 +28,10 @@ FEATURE_FOR_TYPE = {Monitor.Type.KEYWORD: "keyword_monitoring", Monitor.Type.SSL
 
 
 class MonitorService:
-    def __init__(self, repository, billing_service):
+    def __init__(self, repository, billing_service, alert_service):
         self.repository = repository
         self.billing_service = billing_service
+        self.alert_service = alert_service
 
     # ---------------------------------------------------------------- Monitor
 
@@ -186,11 +189,12 @@ class CheckService:
     open an incident on up→down, close it on down→up, and record the credits spent.
     """
 
-    def __init__(self, repository, checker, billing_service, credit_service):
+    def __init__(self, repository, checker, billing_service, credit_service, alert_service):
         self.repository = repository
         self.checker = checker
         self.billing_service = billing_service
         self.credit_service = credit_service
+        self.alert_service = alert_service
 
     def run_due_checks(self):
         """One run over all due monitors. Returns {"checked": n, "skipped_no_credits": n, "skipped_no_plan": n}."""
@@ -236,10 +240,12 @@ class CheckService:
         new_status = Monitor.Status.UP if outcome.is_up else Monitor.Status.DOWN
         incident = self.repository.get_ongoing_incident(monitor)
         if not outcome.is_up and incident is None:
-            self.repository.open_incident(monitor, now, outcome.error_message)
+            incident = self.repository.open_incident(monitor, now, outcome.error_message)
+            self.alert_service.notify_in_background(incident, AlertEvent.EventType.DOWN)
             logger.warning("Monitor %s (%s) is DOWN: %s", monitor.pk, monitor.url, outcome.error_message)
         elif outcome.is_up and incident is not None:
             self.repository.resolve_incident(incident, now)
+            self.alert_service.notify_in_background(incident, AlertEvent.EventType.UP)
             logger.info("Monitor %s (%s) is UP again", monitor.pk, monitor.url)
         self.repository.save_check_state(monitor, new_status, now, status_changed=new_status != monitor.status)
 
