@@ -182,6 +182,13 @@ SIMPLE_JWT = {
 }
 
 
+# Check engine: `runserver` runs the checks in a background thread every CHECK_INTERVAL_SEC seconds.
+# Set RUN_CHECKS_WITH_SERVER=False when `run_checks --loop` runs as its own service (production),
+# so the checks do not run twice.
+RUN_CHECKS_WITH_SERVER = env.bool("RUN_CHECKS_WITH_SERVER", default=True)
+CHECK_INTERVAL_SEC = env.int("CHECK_INTERVAL_SEC", default=30)
+
+
 # Cache (Lab 11): used by config.cache.CacheService. File-based instead of in-memory because the web
 # server and the check engine (run_checks) are separate processes: credits spent by one must clear the
 # cached balance seen by the other.

@@ -175,10 +175,8 @@ Cerințe: Python 3.12+ (testat cu 3.14), PostgreSQL 17, Node.js 22+ (testat cu 2
    npm install
    npm run dev                     # http://localhost:5173, cererile /api merg către Django pe :8000
    ```
-4. Pornește motorul de verificări (în alt terminal):
-   ```bash
-   python manage.py run_checks --loop --every 30
-   ```
+4. Motorul de verificări pornește singur odată cu `runserver`, pe un fir de execuție separat, și verifică
+   monitoarele scadente la fiecare 30 de secunde (`CHECK_INTERVAL_SEC` în `.env`). Nu e nevoie de altă comandă.
 
 Comenzi utile:
 
@@ -187,6 +185,7 @@ Comenzi utile:
 | `python manage.py seed --reset` | șterge datele de test (`*@upwatch.test`) și le creează din nou |
 | `python manage.py seed --reset --clients 200` | aceleași date de test, dar cu 200 de clienți generați |
 | `python manage.py run_checks` | o singură rundă de verificări |
+| `python manage.py run_checks --loop` | verificările ca proces separat (cu `RUN_CHECKS_WITH_SERVER=False`, ca să nu ruleze de două ori) |
 | `npm run typecheck`, `npm run lint` | verificări pentru frontend |
 
 ### Instalare la beneficiar
@@ -198,7 +197,8 @@ Comenzi utile:
 3. `python manage.py collectstatic`, apoi Django rulat sub un server WSGI/ASGI în spatele unui reverse proxy (HTTPS).
 4. `cd frontend && npm ci && npm run build`. Folderul `frontend/dist/` se servește ca site static, iar proxy-ul
    trimite `/api/` către Django.
-5. `python manage.py run_checks --loop` rulat ca serviciu permanent (systemd sau Windows Service), sau
+5. `RUN_CHECKS_WITH_SERVER=False` în `.env` (serverul de producție are mai multe procese, iar fiecare ar porni
+   verificările), apoi `python manage.py run_checks --loop` rulat ca serviciu permanent (systemd sau Windows Service), sau
    `run_checks` pornit periodic de un planificator (cron / Task Scheduler).
 
 ### Mod de utilizare
