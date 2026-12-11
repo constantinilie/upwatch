@@ -30,7 +30,9 @@ from statuspages.services import StatusPageService
 
 class Container(containers.DeclarativeContainer):
     # The modules whose @inject functions receive dependencies (like RegisterApiControllers).
-    wiring_config = containers.WiringConfiguration(packages=["api", "backoffice", "monitoring.management"])
+    wiring_config = containers.WiringConfiguration(
+        packages=["api", "backoffice", "monitoring.management"], modules=["config.receivers"]
+    )
 
     # Data access layer
     account_repository = providers.Singleton(AccountRepository)

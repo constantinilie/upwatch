@@ -16,6 +16,14 @@ class ProjectConfig(AppConfig):
 
         self.container = Container()  # wiring_config wires the api and backoffice modules
 
+        # Cache listener for the billing events (consumer 1; the email listener is in alerts.apps).
+        from billing import events
+
+        from . import receivers
+
+        events.subscription_changed.connect(receivers.on_subscription_changed, dispatch_uid="cache.subscription_changed")
+        events.plan_updated.connect(receivers.on_plan_updated, dispatch_uid="cache.plan_updated")
+
         # The check engine starts with the server, so monitors are checked without a second command.
         from monitoring.scheduler import is_serving_process, start_in_background
 

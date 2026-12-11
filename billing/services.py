@@ -10,6 +10,7 @@ from django.utils import timezone
 from monitoring.models import Monitor
 from monitoring.services import FEATURE_FOR_TYPE
 
+from . import events
 from .models import BillingCycle, Invoice, Subscription
 
 logger = logging.getLogger(__name__)
@@ -27,14 +28,6 @@ class BillingService:
         self.monitor_repository = monitor_repository  # for the downgrade rule (monitor count)
         self.cache = cache
 
-    def _clear_plan_cache(self):
-        """Plans appear in the catalog and inside every cached subscription."""
-        self.cache.remove(PLAN_CATALOG_CACHE_KEY)
-        self.cache.remove_by_prefix(SUBSCRIPTION_CACHE_PREFIX)
-
-    def _clear_subscription_cache(self, user):
-        self.cache.remove(self.cache.key(SUBSCRIPTION_CACHE_PREFIX, user.pk))
-
     # ---------------------------------------------------------------- Plan
 
     def plan_list(self):
@@ -45,7 +38,7 @@ class BillingService:
 
     def plan_create(self, data):
         plan = self.repository.add_plan(data)
-        self._clear_plan_cache()
+        events.publish(events.plan_updated, BillingService, plan=plan)
         logger.info("Plan created: %s (id %s)", plan.code, plan.pk)
         return plan
 
@@ -58,7 +51,7 @@ class BillingService:
                     f"Planul nu poate fi dezactivat: are {active} abonamente active.", code="plan_in_use"
                 )
         plan = self.repository.update_plan(plan, data)
-        self._clear_plan_cache()
+        events.publish(events.plan_updated, BillingService, plan=plan)
         logger.info("Plan updated: %s (id %s)", plan.code, plan.pk)
         return plan
 
@@ -75,7 +68,7 @@ class BillingService:
         """The offer shown to clients: active plans with prices, credits, limits and features.
 
         Cached for 10 minutes (every client page asks for it, but it changes only when staff edit the
-        catalog); plan and feature edits clear the cache, so a change shows up right away.
+        catalog); plan and feature edits publish plan_updated and the cache listener clears it right away.
         """
         return self.cache.get_or_set(PLAN_CATALOG_CACHE_KEY, self._load_plan_catalog)
 
@@ -116,7 +109,7 @@ class BillingService:
 
     def feature_update(self, feature, data):
         feature = self.repository.update_feature(feature, data)
-        self._clear_plan_cache()  # feature names appear in the cached plan catalog
+        events.publish(events.plan_updated, BillingService, plan=None)  # feature names appear in the cached catalog
         logger.info("Feature updated: %s (id %s)", feature.code, feature.pk)
         return feature
 
@@ -204,7 +197,7 @@ class BillingService:
             )
         self.credit_service.grant_plan_credits(user, plan, every_time=not plan.is_free)
         self._fit_monitors_to_plan(user, plan)
-        self._clear_subscription_cache(user)
+        events.publish(events.subscription_changed, BillingService, user=user, subscription=subscription, action="created")
         logger.info(
             "Subscription %s: %s -> %s (%s)",
             subscription.pk, user.email, plan.code, billing_cycle,
@@ -240,6 +233,7 @@ class BillingService:
             raise ValidationError("Pachetul de credite nu mai este disponibil.")
         invoice = self._issue_paid_invoice(user, pack.price, pack.currency, credit_pack=pack)
         self.credit_service.add_pack_credits(user, pack, invoice)
+        events.publish(events.credit_pack_bought, BillingService, user=user, pack=pack, invoice=invoice)
         logger.info("Credit pack bought: %s by %s, invoice %s", pack.name, user.email, invoice.number)
         return invoice
 
@@ -249,7 +243,9 @@ class BillingService:
         subscription = self.repository.update_subscription(
             subscription, status=Subscription.Status.CANCELED, canceled_at=timezone.now()
         )
-        self._clear_subscription_cache(subscription.user)
+        events.publish(
+            events.subscription_changed, BillingService, user=subscription.user, subscription=subscription, action="canceled"
+        )
         logger.info("Subscription %s canceled (%s)", subscription.pk, subscription.user.email)
         return subscription
 
