@@ -7,6 +7,9 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
+from monitoring.models import Monitor
+from monitoring.services import FEATURE_FOR_TYPE
+
 from .models import BillingCycle, Invoice, Subscription
 
 logger = logging.getLogger(__name__)
@@ -153,7 +156,8 @@ class BillingService:
         the exact same subscription is not created again; the period follows the billing cycle.
         A paid plan issues a (simulated, already paid) invoice and adds the plan's credits right away;
         the Free plan adds its credits at most once per calendar month.
-        Downgrade rule: a client cannot move to a plan that allows fewer monitors than they already have.
+        Downgrade rules: a client cannot move to a plan that allows fewer monitors than they already have;
+        monitors the new plan does not allow are paused or slowed down (see _fit_monitors_to_plan).
         """
         start = timezone.now()
         if start_date and start_date != timezone.localdate():
@@ -199,12 +203,27 @@ class BillingService:
                 period_end=subscription.current_period_end,
             )
         self.credit_service.grant_plan_credits(user, plan, every_time=not plan.is_free)
+        self._fit_monitors_to_plan(user, plan)
         self._clear_subscription_cache(user)
         logger.info(
             "Subscription %s: %s -> %s (%s)",
             subscription.pk, user.email, plan.code, billing_cycle,
         )
         return subscription
+
+    def _fit_monitors_to_plan(self, user, plan):
+        """Downgrade rule: monitor types the new plan does not include are paused (kept, not deleted, so an
+        upgrade can resume them), and intervals below the plan's minimum are raised to that minimum."""
+        missing_types = [
+            monitor_type for monitor_type, feature in FEATURE_FOR_TYPE.items()
+            if not self.repository.plan_has_feature(plan, feature)
+        ]
+        for monitor in self.monitor_repository.get_active_by_user_and_types(user, missing_types):
+            self.monitor_repository.update(monitor, {"is_active": False, "status": Monitor.Status.PAUSED})
+            logger.info("Monitor %s paused: plan %s does not include %s monitors", monitor.pk, plan.code, monitor.monitor_type)
+        for monitor in self.monitor_repository.get_by_user_with_interval_below(user, plan.min_check_interval_sec):
+            self.monitor_repository.update(monitor, {"interval_sec": plan.min_check_interval_sec})
+            logger.info("Monitor %s interval raised to %ss for plan %s", monitor.pk, plan.min_check_interval_sec, plan.code)
 
     def _issue_paid_invoice(self, user, amount, currency, **fields):
         """Payments are simulated: the invoice is issued already paid, with a test card."""

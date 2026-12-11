@@ -117,6 +117,12 @@ class MonitorRepository:
             avg_response_ms=Avg("response_time_ms", filter=Q(is_up=True)),
         )
 
+    def get_active_by_user_and_types(self, user, monitor_types):
+        return self._not_deleted().filter(user=user, is_active=True, monitor_type__in=monitor_types)
+
+    def get_by_user_with_interval_below(self, user, interval_sec):
+        return self._not_deleted().filter(user=user, interval_sec__lt=interval_sec)
+
     def save_check_state(self, monitor, status, checked_at, status_changed):
         monitor.status = status
         monitor.last_checked_at = checked_at
