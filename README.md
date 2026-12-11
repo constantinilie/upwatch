@@ -60,6 +60,9 @@ flowchart LR
     C["DI container<br/>config/container.py"] -. "injectează" .-> API
     C -. "injectează" .-> BO
     C -. "injectează" .-> CMD
+    BS -. "publică evenimente" .-> EV["Evenimente billing<br/>billing/events.py (Django signals)"]
+    EV --> CL["Listener cache<br/>config/receivers.py"]
+    EV --> EL["Listener email<br/>alerts/receivers.py"]
 ```
 
 **Modulele (aplicații Django):**
@@ -113,9 +116,10 @@ costul estimat în credite.
 
 | Cerință | Implementare |
 |---|---|
-| **Cache** | `CacheService` (`config/cache.py`), înregistrat ca Singleton în containerul DI și injectat prin constructor în `BillingService` și `CreditService`. Metode: `get`, `set`, `is_set`, `get_or_set`, `remove`, `remove_by_prefix`, `clear`. În cache stau: catalogul de planuri, pachetele de credite active, soldul de credite al fiecărui client și abonamentul activ al fiecărui client (10 minute). Orice modificare golește intrarea afectată; editarea unui plan golește toate abonamentele din cache (`remove_by_prefix`). Cache-ul este pe disc (`.cache/`), nu în memorie, pentru că serverul web și motorul de verificări (`run_checks`) sunt procese separate. |
+| **Cache** | `CacheService` (`config/cache.py`), înregistrat ca Singleton în containerul DI și injectat prin constructor în `BillingService` și `CreditService`. Metode: `get`, `set`, `is_set`, `get_or_set`, `remove`, `remove_by_prefix`, `clear`. În cache stau: catalogul de planuri, pachetele de credite active, soldul de credite al fiecărui client și abonamentul activ al fiecărui client (10 minute). Orice modificare golește intrarea afectată: abonamentul și catalogul de planuri sunt golite de listenerul de cache, la evenimentele de billing (vezi rândul **Evenimente**); editarea unui plan golește toate abonamentele din cache (`remove_by_prefix`). Cache-ul este pe disc (`.cache/`), nu în memorie, pentru că serverul web și motorul de verificări (`run_checks`) sunt procese separate. |
 | **Loguri** | `LOGGING` din `config/settings.py`: consolă + fișierul `logs/upwatch.log`, cu un fișier nou în fiecare noapte și ultimele 14 zile păstrate. Se scriu: cont nou, login reușit și **eșuat** (fără parolă), activare/dezactivare client, abonamente create/anulate, **downgrade blocat**, facturi plătite/eșuate, pachete cumpărate, credite adăugate/consumate, monitoare create/modificate/șterse, monitoare căzute/revenite, modificări de plan/pachet din back office și erorile 500 (`django.request`, cu traceback). Nivelul se schimbă cu `LOG_LEVEL` din `.env` (`DEBUG` arată și hit/miss pentru cache). Mesajele **CRITICAL** (planul implicit lipsește, deci nu se mai pot crea conturi; o rulare a verificărilor a căzut) se trimit și pe **Slack** prin `SlackHandler` (`config/slack.py`), dacă `SLACK_WEBHOOK_URL` e setat în `.env`. |
 | **Dependency injection** | Biblioteca `dependency-injector`. Containerul din `config/container.py` are repository-urile ca Singleton și serviciile ca Factory (instanță nouă la fiecare injectare). Containerul e creat la pornire în `config/apps.py`. Controllerele API primesc serviciile în constructor, iar view-urile, formularele și comanda `run_checks` primesc serviciile ca parametri, cu `@inject` + `Provide[Container.x]`. |
+| **Evenimente** (bonus) | `BillingService` nu mai golește singur cache-ul: anunță ce s-a întâmplat prin trei evenimente (Django signals, `billing/events.py`) și nu știe cine le ascultă. `subscription_changed` (abonament creat sau anulat), `credit_pack_bought` (pachet cumpărat) și `plan_updated` (plan sau funcționalitate modificată de staff). Evenimentul pleacă abia după commit (`transaction.on_commit`), deci un listener nu vede niciodată o modificare anulată, iar `send_robust` face ca un listener care cade să nu-i oprească pe ceilalți (eroarea se scrie în log). Doi consumatori independenți: **listenerul de cache** (`config/receivers.py`) golește abonamentul clientului sau catalogul de planuri; **listenerul de email** (`alerts/receivers.py`) trimite clientului confirmarea planului, anularea sau chitanța pachetului, pe un fir separat, ca cererea să nu aștepte serverul de mail. `subscription_changed` are ambii consumatori. Fiecare listener se conectează în `ready()` al aplicației lui. Testele din `billing/tests.py` verifică fiecare eveniment. |
 | **Ștergere logică** | `Monitor` are `is_deleted` / `deleted_at`. Monitorul șters dispare din liste, dar incidentele și istoricul rămân. Pentru comparație, `StatusPage` folosește ștergere fizică. |
 
 ### Biblioteci suplimentare
@@ -197,6 +201,7 @@ Comenzi utile:
 | `python manage.py seed --reset` | șterge datele de test (`*@upwatch.test`) și le creează din nou |
 | `python manage.py seed --reset --clients 200` | aceleași date de test, dar cu 200 de clienți generați |
 | `python manage.py run_checks` | o singură rundă de verificări |
+| `python manage.py test billing` | testele evenimentelor (creează o bază de test temporară) |
 | `python manage.py run_checks --loop` | verificările ca proces separat (cu `RUN_CHECKS_WITH_SERVER=False`, ca să nu ruleze de două ori) |
 | `npm run typecheck`, `npm run lint` | verificări pentru frontend |
 
