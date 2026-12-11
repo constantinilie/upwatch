@@ -34,7 +34,9 @@ class CreditService:
         """Every ledger write goes through here, so the cached balance is always dropped."""
         transaction_ = self.repository.add_transaction(user, amount, reason, description, **fields)
         self.cache.remove(self.cache.key(BALANCE_CACHE_PREFIX, user.pk))
-        logger.info("Credits %+d for %s (%s): %s", amount, user.email, reason, description)
+        # Check charges happen every round for every client: DEBUG, so they do not flood the log.
+        level = logging.DEBUG if reason == CreditTransaction.Reason.CHECKS else logging.INFO
+        logger.log(level, "Credits %+d for %s (%s): %s", amount, user.email, reason, description)
         return transaction_
 
     # ---------------------------------------------------------------- Balance
