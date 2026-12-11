@@ -5,7 +5,12 @@ import type { Monitor, MonitorFilters, MonitorHistory, MonitorInput, MonitorSumm
 /** One page of the client's monitors, optionally filtered by status and a name / URL search. */
 export function fetchMonitors(filters: MonitorFilters, signal?: AbortSignal) {
   return api.get<Page<MonitorSummary>>('/monitors/', {
-    query: { status: filters.status, search: filters.search, page: filters.page?.toString() },
+    query: {
+      status: filters.status,
+      search: filters.search,
+      sort: filters.sort,
+      page: filters.page?.toString(),
+    },
     signal,
   })
 }

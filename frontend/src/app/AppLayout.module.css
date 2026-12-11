@@ -62,4 +62,20 @@ main.inner {
   .email {
     display: none;
   }
+
+  /* Brand and logout on the first row, the menu on its own row below. */
+  .topbar .inner {
+    flex-wrap: wrap;
+    row-gap: var(--space-3);
+  }
+
+  .account {
+    margin-left: auto;
+  }
+
+  .nav {
+    order: 3;
+    flex-basis: 100%;
+    flex-wrap: wrap;
+  }
 }

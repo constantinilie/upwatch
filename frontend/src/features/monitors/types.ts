@@ -1,6 +1,14 @@
 export type MonitorStatus = 'pending' | 'up' | 'down' | 'paused'
 export type MonitorType = 'http' | 'keyword' | 'ssl'
 export type HttpMethod = 'GET' | 'HEAD' | 'POST'
+export type MonitorSort = 'name' | 'status' | 'last_checked'
+
+/** One bar of the dashboard: a check from the monitor's last 40, oldest first. */
+export interface RecentCheck {
+  checked_at: string
+  is_up: boolean
+  response_time_ms: number | null
+}
 
 /** Response of GET /monitors/ and GET /monitors/<id>/ (MonitorSummary in the API). */
 export interface MonitorSummary {
@@ -18,6 +26,10 @@ export interface MonitorSummary {
   estimated_monthly_credits: number
   /** Ids of the alert channels that get this monitor's alerts. */
   alert_channel_ids: number[]
+  /** Only filled in the list (GET /monitors/): the last 40 checks, oldest first. */
+  recent_checks: RecentCheck[]
+  /** Average response time of the successful checks among recent_checks. */
+  avg_response_ms: number | null
 }
 
 /** Body of POST /monitors/ and PUT /monitors/<id>/. */
@@ -49,6 +61,7 @@ export interface Monitor extends MonitorInput {
 export interface MonitorFilters {
   status?: MonitorStatus
   search?: string
+  sort?: MonitorSort
   page?: number
 }
 

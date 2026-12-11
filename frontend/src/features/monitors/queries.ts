@@ -9,6 +9,9 @@ import {
 } from './api'
 import type { MonitorFilters, MonitorInput } from './types'
 
+// The check engine runs every 30 s; the dashboard and the history refresh at the same pace.
+const CHECK_REFRESH_MS = 30_000
+
 /** Cache keys for monitors, defined once and reused for invalidation. */
 export const monitorKeys = {
   all: ['monitors'] as const,
@@ -23,6 +26,7 @@ export function useMonitors(filters: MonitorFilters) {
     queryFn: ({ signal }) => fetchMonitors(filters, signal),
     // Keep showing the previous results while a new filter loads, instead of a spinner.
     placeholderData: keepPreviousData,
+    refetchInterval: CHECK_REFRESH_MS,
   })
 }
 
@@ -33,14 +37,11 @@ export function useMonitor(id: number) {
   })
 }
 
-// The check engine runs every 30 s, so the history page refreshes at the same pace.
-const HISTORY_REFRESH_MS = 30_000
-
 export function useMonitorHistory(id: number) {
   return useQuery({
     queryKey: monitorKeys.history(id),
     queryFn: ({ signal }) => fetchMonitorHistory(id, signal),
-    refetchInterval: HISTORY_REFRESH_MS,
+    refetchInterval: CHECK_REFRESH_MS,
   })
 }
 

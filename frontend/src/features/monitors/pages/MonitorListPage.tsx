@@ -11,8 +11,8 @@ import { Pagination } from '@/shared/components/Pagination'
 import { Spinner } from '@/shared/components/Spinner'
 import { useDebouncedValue } from '@/shared/hooks/useDebouncedValue'
 import { MonitorFilterBar } from '../components/MonitorFilterBar'
-import { MonitorTable } from '../components/MonitorTable'
-import { parseMonitorStatus } from '../constants'
+import { MonitorCard } from '../components/MonitorCard'
+import { parseMonitorSort, parseMonitorStatus } from '../constants'
 import { useMonitors } from '../queries'
 import styles from './MonitorListPage.module.css'
 
@@ -24,19 +24,22 @@ export function MonitorListPage() {
   const search = searchParams.get('search') ?? ''
   const debouncedSearch = useDebouncedValue(search.trim())
   const status = parseMonitorStatus(searchParams.get('status'))
+  const sort = parseMonitorSort(searchParams.get('sort')) ?? 'name'
   const page = parsePageNumber(searchParams.get('page'))
 
   const { data, isPending, isError, error, isFetching } = useMonitors({
     status,
     search: debouncedSearch || undefined,
+    sort,
     page,
   })
 
-  function setFilter(name: 'status' | 'search', value: string | undefined) {
+  function setFilter(name: 'status' | 'search' | 'sort', value: string | undefined) {
     // replace: typing in the search box must not add one browser history entry per key
     setSearchParams(
       (params) => {
-        if (value) params.set(name, value)
+        // name is the default sort, so it is left out of the URL
+        if (value && !(name === 'sort' && value === 'name')) params.set(name, value)
         else params.delete(name)
         params.delete('page') // a new filter starts again from the first page
         return params
@@ -77,8 +80,10 @@ export function MonitorListPage() {
       <MonitorFilterBar
         status={status}
         search={search}
+        sort={sort}
         onStatusChange={(next) => setFilter('status', next)}
         onSearchChange={(next) => setFilter('search', next)}
+        onSortChange={(next) => setFilter('sort', next)}
       />
 
       {isPending ? (
@@ -89,7 +94,11 @@ export function MonitorListPage() {
         <Alert tone="info">Nu ai niciun monitor care să corespundă filtrelor.</Alert>
       ) : (
         <div aria-busy={isFetching}>
-          <MonitorTable monitors={data.results} />
+          <div className={styles.grid}>
+            {data.results.map((monitor) => (
+              <MonitorCard key={monitor.id} monitor={monitor} />
+            ))}
+          </div>
           <Pagination
             page={data.page}
             pageCount={data.num_pages}
