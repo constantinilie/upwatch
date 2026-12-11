@@ -1,11 +1,17 @@
 """Does the actual network request for one check. No database access, no business rules."""
+import ssl
 import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
 
+import certifi
+
 USER_AGENT = "UpWatch/1.0 (+uptime monitor)"
 MAX_BODY_BYTES = 1_000_000  # a keyword is searched only in the first MB of the page
+# Mozilla's root certificates (certifi), like a browser. The OS store is not enough: Windows downloads
+# missing roots only when a browser asks, so Python alone reported valid HTTPS sites as down.
+SSL_CONTEXT = ssl.create_default_context(cafile=certifi.where())
 
 
 @dataclass
@@ -27,7 +33,7 @@ class HttpChecker:
         request = urllib.request.Request(monitor.url, method=monitor.http_method, headers={"User-Agent": USER_AGENT})
         started = time.monotonic()
         try:
-            with urllib.request.urlopen(request, timeout=monitor.timeout_sec) as response:
+            with urllib.request.urlopen(request, timeout=monitor.timeout_sec, context=SSL_CONTEXT) as response:
                 status_code = response.status
                 body = response.read(MAX_BODY_BYTES) if monitor.monitor_type == "keyword" else b""
         except urllib.error.HTTPError as error:  # 4xx / 5xx: the server answered, so we know the code
