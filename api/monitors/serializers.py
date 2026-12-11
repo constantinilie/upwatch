@@ -4,6 +4,8 @@ from rest_framework import serializers
 from credits.services import CreditService
 from monitoring.models import Monitor
 
+MAX_REQUEST_HEADERS = 20
+
 
 class MonitorSummarySerializer(serializers.ModelSerializer):
     """The model returned by Get and Get(id): a monitor summary, mapped automatically from Monitor.
@@ -57,6 +59,7 @@ class MonitorSerializer(serializers.ModelSerializer):
             "keyword",
             "http_method",
             "expected_status_code",
+            "request_headers",
             "interval_sec",
             "timeout_sec",
             "is_active",
@@ -72,6 +75,17 @@ class MonitorSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "is_active", "status", "last_checked_at", "last_status_change_at", "created_at", "updated_at",
         ]
+
+    def validate_request_headers(self, headers):
+        """Extra headers sent with every check (e.g. Authorization for a private health endpoint): text → text."""
+        if not isinstance(headers, dict):
+            raise serializers.ValidationError('Trebuie să fie un obiect JSON: {"Nume": "valoare"}.')
+        if len(headers) > MAX_REQUEST_HEADERS:
+            raise serializers.ValidationError(f"Cel mult {MAX_REQUEST_HEADERS} headere.")
+        for name, value in headers.items():
+            if not isinstance(value, str) or not name.strip() or any(c in name + value for c in "\r\n"):
+                raise serializers.ValidationError(f"Headerul „{name}” nu este valid.")
+        return headers
 
     def validate(self, attrs):
         # fields missing from the body come from the existing monitor (PUT) or from the model defaults (POST)

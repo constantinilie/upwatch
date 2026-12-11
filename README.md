@@ -227,7 +227,7 @@ Comenzi utile:
 | POST | `/auth/register/`, `/auth/token/`, `/auth/token/refresh/` | cont nou, login, reîmprospătarea tokenului |
 | GET | `/auth/me/` | clientul curent, cu planul și funcționalitățile |
 | GET, POST | `/monitors/` | lista paginată (`?status=`, `?search=`, `?page=`), adăugare |
-| GET, PUT, DELETE | `/monitors/<id>/` | detalii, modificare, ștergere logică |
+| GET, PUT, DELETE | `/monitors/<id>/` | detalii, modificare (inclusiv `request_headers`, trimise la fiecare verificare), ștergere logică |
 | GET | `/plans/` | catalogul de planuri (public, din cache) |
 | POST | `/plans/<id>/subscribe/` | schimbarea planului (`{"billing_cycle": "monthly" \| "yearly"}`) |
 | GET | `/credits/`, `/credits/transactions/`, `/credits/packs/` | sold, istoric, pachete |

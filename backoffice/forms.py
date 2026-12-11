@@ -202,19 +202,23 @@ class MonitorForm(BootstrapFormMixin, forms.ModelForm):
 
     class Meta:
         model = Monitor
-        fields = ["name", "url", "monitor_type", "keyword", "http_method", "interval_sec", "is_active", "user"]
+        fields = [
+            "name", "url", "monitor_type", "keyword", "http_method", "request_headers", "interval_sec", "is_active", "user",
+        ]
         labels = {
             "name": "Nume",
             "url": "URL",
             "monitor_type": "Tip monitor",
             "keyword": "Keyword",
             "http_method": "Metodă HTTP",
+            "request_headers": "Headere HTTP",
             "interval_sec": "Interval verificare (secunde)",
             "is_active": "Activ",
             "user": "Proprietar",
         }
         help_texts = {
             "keyword": "Obligatoriu doar pentru tipul Keyword.",
+            "request_headers": 'Trimise la fiecare verificare, ca JSON: {"Authorization": "Bearer ..."}.',
         }
         widgets = {
             "url": forms.URLInput(attrs={"placeholder": "https://exemplu.ro"}),
@@ -228,6 +232,12 @@ class MonitorForm(BootstrapFormMixin, forms.ModelForm):
         self.fields["user"].queryset = account_service.all_client_list()
         if self.instance.pk:
             self.initial["user"] = self.instance.user.email  # the box shows the email, not the id
+
+    def clean_request_headers(self):
+        headers = self.cleaned_data["request_headers"] or {}  # an empty box gives None; the column is NOT NULL
+        if not isinstance(headers, dict) or not all(isinstance(v, str) for v in headers.values()):
+            raise forms.ValidationError('Headerele se scriu ca obiect JSON: {"Nume": "valoare"}.')
+        return headers
 
     def clean_interval_sec(self):
         # timeout_sec is not in the form, so the model's timeout < interval constraint is not checked here

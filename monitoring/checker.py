@@ -30,7 +30,8 @@ class HttpChecker:
     """
 
     def check(self, monitor):
-        request = urllib.request.Request(monitor.url, method=monitor.http_method, headers={"User-Agent": USER_AGENT})
+        headers = {"User-Agent": USER_AGENT, **(monitor.request_headers or {})}
+        request = urllib.request.Request(monitor.url, method=monitor.http_method, headers=headers)
         started = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=monitor.timeout_sec, context=SSL_CONTEXT) as response:
