@@ -19,6 +19,7 @@ class LoginAPIView(TokenObtainPairView):
     """POST /api/v1/auth/token/  {email, password} → {access, refresh}"""
 
     serializer_class = ClientTokenObtainPairSerializer
+    throttle_scope = "login"  # rate limit per IP, see DEFAULT_THROTTLE_RATES in settings
 
 
 class MeAPIView(APIView):

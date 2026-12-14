@@ -1,3 +1,4 @@
+from django.contrib.admin.views.decorators import staff_member_required
 from django.db import connection
 from django.db.models import Count
 from django.shortcuts import render
@@ -6,6 +7,7 @@ from billing.models import Plan
 from monitoring.models import Monitor
 
 
+@staff_member_required  # shows the database host and every client's email: staff only
 def test_db(request):
     """Test page: checks the database connection and shows data from the tables."""
     with connection.cursor() as cursor:

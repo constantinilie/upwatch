@@ -185,6 +185,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "register": "10/hour",
+        "login": "10/minute",  # slows down password guessing
     },
 }
 
