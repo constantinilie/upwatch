@@ -5,7 +5,7 @@ class AlertsConfig(AppConfig):
     name = 'alerts'
 
     def ready(self):
-        # Email listener for the billing events (consumer 2; the cache listener is in config.apps).
+        # Email listener for the billing events (consumer 2; the RabbitMQ forwarder that clears the caches is in config.apps).
         from billing import events
 
         from . import receivers

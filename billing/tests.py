@@ -9,6 +9,7 @@ from django.test import TestCase, override_settings
 from accounts.models import User
 from alerts.commands import SendConfirmationEmail, handle_send_confirmation_email
 from config.messaging import EMAIL_QUEUE
+from config.receivers import apply_event
 from credits.models import CreditPack
 
 from . import events
@@ -36,6 +37,10 @@ class BillingEventTests(TestCase):
     def setUp(self):
         patcher = mock.patch("alerts.receivers.send_command", side_effect=_run_worker_now)
         self.send_command = patcher.start()
+        self.addCleanup(patcher.stop)
+        # Stands in for the fanout exchange: the event comes straight back to this (the only) instance.
+        patcher = mock.patch("config.receivers.publish_event", side_effect=apply_event)
+        self.publish_event = patcher.start()
         self.addCleanup(patcher.stop)
         self.service = apps.get_app_config("config").container.billing_service()
         self.free, self.pro = _plan("free", "0"), _plan("pro", "9")
@@ -72,7 +77,7 @@ class BillingEventTests(TestCase):
 
     def test_listeners_run_in_priority_order_not_connect_order(self):
         calls = []
-        for name, priority in [("late", 9), ("early", 0)]:
+        for name, priority in [("late", 9), ("early", -1)]:
             events.connect(events.plan_updated, lambda name=name, **kw: calls.append(name), priority, f"test.{name}")
             self.addCleanup(events.disconnect, events.plan_updated, f"test.{name}")
 
@@ -81,7 +86,22 @@ class BillingEventTests(TestCase):
 
         self.assertEqual(calls, ["early", "late"])
         uids = [uid for _, uid, _ in events._listeners[events.plan_updated]]
-        self.assertEqual(uids, ["test.early", "cache.plan_updated", "test.late"])
+        self.assertEqual(uids, ["test.early", "broker.plan_updated", "test.late"])
+
+    def test_plan_update_goes_to_the_exchange(self):
+        with self.captureOnCommitCallbacks(execute=True):
+            self.service.plan_update(self.pro, {"name": "Pro Plus"})
+
+        self.publish_event.assert_called_once_with({"event": "plan_updated"})
+
+    def test_without_rabbitmq_the_local_cache_is_still_cleared(self):
+        self.assertEqual(self.service.active_subscription_for_user(self.user).plan, self.free)  # now cached
+        self.publish_event.side_effect = ConnectionError("RabbitMQ is down")
+
+        with self.assertLogs("config.receivers", "ERROR"), self.captureOnCommitCallbacks(execute=True):
+            self.service.subscription_create(self.user, self.pro, BillingCycle.MONTHLY)
+
+        self.assertEqual(self.service.active_subscription_for_user(self.user).plan, self.pro)
 
     def test_a_failing_listener_does_not_stop_the_others(self):
         def broken(**kwargs):

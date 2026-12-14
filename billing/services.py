@@ -68,7 +68,7 @@ class BillingService:
         """The offer shown to clients: active plans with prices, credits, limits and features.
 
         Cached for 10 minutes (every client page asks for it, but it changes only when staff edit the
-        catalog); plan and feature edits publish plan_updated and the cache listener clears it right away.
+        catalog); plan and feature edits publish plan_updated and every instance clears it (config/receivers.py).
         """
         return self.cache.get_or_set(PLAN_CATALOG_CACHE_KEY, self._load_plan_catalog)
 

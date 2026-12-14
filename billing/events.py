@@ -1,7 +1,7 @@
 """Events published by BillingService (decoupled communication through Django signals).
 
 The service only announces what happened; it does not know who listens. Listeners are connected with
-connect() in their own app's ready(), each with a priority: the cache listener (1) in config/receivers.py,
+connect() in their own app's ready(), each with a priority: the RabbitMQ forwarder (0) in config/receivers.py,
 the email listener (2) in alerts/receivers.py.
 """
 import logging

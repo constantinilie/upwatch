@@ -217,11 +217,12 @@ CHECK_INTERVAL_SEC = env.int("CHECK_INTERVAL_SEC", default=30)
 # Cache (Lab 11): used by config.cache.CacheService. File-based instead of in-memory because the web
 # server and the check engine (run_checks) are separate processes: credits spent by one must clear the
 # cached balance seen by the other.
-
+# CACHE_DIR (Lab 13): a second server instance gets its own folder (e.g. .cache-8001), so it has its own cache,
+# as a separate machine would; the fanout exchange (config/messaging.py) keeps the instances in step.
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
-        "LOCATION": BASE_DIR / ".cache",
+        "LOCATION": BASE_DIR / env("CACHE_DIR", default=".cache"),
         "TIMEOUT": 10 * 60,
     }
 }

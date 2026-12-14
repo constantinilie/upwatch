@@ -7,7 +7,7 @@
 
 | Consumator | Prioritate | Responsabilitate |
 |---|---|---|
-| cache ([config/receivers.py](../config/receivers.py)) | 1 | golește abonamentul clientului / catalogul de planuri din cache |
+| forwarder ([config/receivers.py](../config/receivers.py)) | 0 | trimite evenimentul pe exchange-ul RabbitMQ (Exercițiul 3), care golește cache-ul tuturor instanțelor |
 | email ([alerts/receivers.py](../alerts/receivers.py)) | 2 | trimite comanda de email în coada RabbitMQ |
 
 - Ordinea: `events.connect(signal, receiver, priority, uid)` rulează consumatorii crescător după prioritate
@@ -71,12 +71,73 @@ se trimite de două ori. Pentru o trimitere exact o dată, workerul ar trebui s�
 
 ## 3. Publish/Subscribe printr-un broker (Exercițiul 3)
 
-_De completat._
+**Evenimentele mutate pe broker:** `subscription_changed` și `plan_updated`, adică exact cele care golesc cache-ul.
+Când aplicația rulează pe mai multe instanțe, fiecare are cache-ul ei; o modificare făcută printr-o instanță trebuie
+să golească cache-ul tuturor, altfel celelalte servesc 10 minute planul sau abonamentul vechi.
+
+```
+BillingService --(plan_updated)--> forwarder (prioritate 0) --> exchange fanout upwatch.events
+                                                                   |-> amq.gen-… (instanța :8000) -> golește cache-ul :8000
+                                                                   |-> amq.gen-… (instanța :8001) -> golește cache-ul :8001
+```
+
+- Forwarderul in-process ([config/receivers.py](../config/receivers.py)) reutilizează infrastructura de la Exercițiul 1:
+  este doar încă un consumator, cu prioritatea 0. Consumatorul in-process de cache a fost scos.
+- Fiecare instanță se abonează la pornire (`ProjectConfig.ready()`, pe un fir separat, [config/apps.py](../config/apps.py)):
+  coadă exclusivă cu nume generat de broker, legată de exchange, `auto_ack=True` ([config/messaging.py](../config/messaging.py)).
+- Dacă RabbitMQ nu răspunde, forwarderul golește măcar cache-ul instanței curente (testul
+  `test_without_rabbitmq_the_local_cache_is_still_cleared`). Dacă brokerul cade, abonarea se reface singură la 5 s și
+  golește cache-ul, pentru evenimentele pierdute între timp.
+- Pentru a simula două mașini, a doua instanță primește alt folder de cache: `CACHE_DIR=.cache-8001`.
+
+### Test (14.12.2026)
+
+```powershell
+$env:RUN_CHECKS_WITH_SERVER="False"; python manage.py runserver 8000 --noreload
+$env:RUN_CHECKS_WITH_SERVER="False"; $env:CACHE_DIR=".cache-8001"; python manage.py runserver 8001 --noreload
+```
+
+| Pas | :8000 (`GET /api/v1/plans/`) | :8001 |
+|---|---|---|
+| ambele instanțe pun catalogul în cache | Free, Pro, Business | Free, Pro, Business |
+| planul Pro redenumit (prin serviciu, din alt proces) | **Pro (test Lab 13)** | **Pro (test Lab 13)** |
+| control: redenumit cu RabbitMQ inaccesibil | Pro (fara broker) | Pro (test Lab 13) ← cache vechi |
+| redenumit înapoi, cu brokerul pornit | Pro | Pro |
+
+În interfața de administrare, Exchanges → `upwatch.events` → Bindings arată două cozi `amq.gen-…`, câte una pentru fiecare
+instanță. La oprirea instanțelor, cozile dispar (0 bindings). La un `docker restart rabbitmq`, instanțele au scris
+`RabbitMQ unavailable, subscribing again in 5s` și s-au abonat din nou, cu cozi noi.
+
+### Răspunsuri
+
+**Ce se întâmplă dacă ambele instanțe folosesc aceeași coadă, cu nume fix?** Coada devine una de lucru partajată, ca la
+Exercițiul 2: cele două instanțe sunt *competing consumers*, iar fiecare mesaj ajunge la **o singură** instanță (pe rând).
+O singură instanță își golește cache-ul, cealaltă rămâne cu datele vechi, deci invalidarea nu mai funcționează.
+Fanout copiază mesajul în fiecare coadă legată de exchange; o coadă proprie per instanță înseamnă o copie per instanță.
+
+**De ce aici `autoAck: true`, iar la Exercițiul 2 `autoAck: false`?**
+- Exercițiul 3, `auto_ack=True`: **at-most-once**. Mesajul e considerat livrat când pleacă din broker; dacă instanța
+  cade înainte să-l aplice, se pierde. E acceptabil: pierderea costă doar o intrare veche în cache până expiră
+  (10 minute), iar coada e oricum exclusivă și dispare odată cu instanța, deci nu are cine să-l reia. În plus, la
+  reconectare instanța își golește cache-ul.
+- Exercițiul 2, `auto_ack=False`: **at-least-once**. Ack-ul se trimite abia după ce emailul a plecat; dacă workerul cade
+  înainte, mesajul revine în coadă și îl preia alt worker (observația c). Un email pierdut nu se mai recuperează, deci
+  aici livrarea trebuie garantată, cu riscul unui duplicat.
 
 ## 4. Message Queue vs. Publish/Subscribe
 
-_De completat după Exercițiul 3._
+| | Message Queue (Exercițiul 2) | Publish/Subscribe (Exercițiul 3) |
+|---|---|---|
+| Mesaj | comandă, la imperativ: `SendConfirmationEmail` | eveniment, la trecut: `plan_updated` |
+| Cine primește | **un singur** worker (round-robin între cei 2) | **fiecare** abonat primește o copie (ambele instanțe) |
+| Coadă | una, durabilă, cu nume fix `upwatch.email` | câte una per abonat, exclusivă, nume generat `amq.gen-…` |
+| Exchange | cel implicit (direct, după numele cozii) | fanout `upwatch.events` |
+| Fără consumatori | mesajele se adună în coadă și așteaptă (Ready = 5) | nu există cozi, mesajul se pierde (nimeni nu are nevoie de el) |
+| Ack / garanție | manual, at-least-once | automat, at-most-once |
+| Mai mulți consumatori | împart munca (scalare) | fiecare face aceeași acțiune la el (sincronizare) |
+| Eroare la procesare | mesajul merge în coada de mesaje moarte `upwatch.email.dead` | se scrie în log, cache-ul expiră singur |
 
 ## Capturi RabbitMQ
 
-_De adăugat: Queues (`upwatch.email`, `upwatch.email.dead`), Exchanges (`upwatch.dead-letter`, exchange-ul fanout)._
+_De adăugat: Queues (`upwatch.email`, `upwatch.email.dead`), Exchanges (`upwatch.dead-letter`, `upwatch.events` cu cele
+două bindings)._

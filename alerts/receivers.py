@@ -1,6 +1,6 @@
 """Email listener: tells the client by email about changes to their subscription and purchases.
 
-Consumer 2 of the billing events (billing/events.py); the cache listener (config/receivers.py) is independent.
+Consumer 2 of the billing events (billing/events.py); the RabbitMQ forwarder (config/receivers.py) is independent.
 It does not send the mail itself: it puts a SendConfirmationEmail command on the RabbitMQ queue and the
 email_worker process sends it, so a slow mail server never holds up the request.
 Connected in alerts.apps.AlertsConfig.ready().
