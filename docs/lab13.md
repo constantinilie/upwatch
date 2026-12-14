@@ -139,5 +139,26 @@ Fanout copiază mesajul în fiecare coadă legată de exchange; o coadă proprie
 
 ## Capturi RabbitMQ
 
-_De adăugat: Queues (`upwatch.email`, `upwatch.email.dead`), Exchanges (`upwatch.dead-letter`, `upwatch.events` cu cele
-două bindings)._
+Capturate pe 14.12.2026, cu ambele instanțe pornite (:8000 și :8001), 3 emailuri în coadă fără worker pornit și un
+mesaj invalid respins de worker.
+
+**Cozile:** cele două cozi temporare `amq.gen-…` (Excl, câte una per instanță, Exercițiul 3), coada de comenzi
+`upwatch.email` (durabilă, cu DLX, 3 mesaje care așteaptă workerul) și coada de mesaje moarte `upwatch.email.dead` (1 mesaj).
+
+![Cozile](screenshots/08-rabbitmq-queues.png)
+
+**Exchange-urile:** `upwatch.events` (fanout, evenimentele) și `upwatch.dead-letter` (fanout, mesajele respinse).
+
+![Exchange-urile](screenshots/09-rabbitmq-exchanges.png)
+
+**Exchange-ul fanout `upwatch.events`:** două bindings, câte o coadă pentru fiecare instanță.
+
+![Bindings upwatch.events](screenshots/10-rabbitmq-fanout-bindings.png)
+
+**Coada de comenzi `upwatch.email`:** durabilă, `x-dead-letter-exchange: upwatch.dead-letter`, 3 mesaje persistente, 0 consumatori.
+
+![Coada upwatch.email](screenshots/11-rabbitmq-email-queue.png)
+
+**DLQ `upwatch.email.dead`:** mesajul pe care workerul l-a respins (`nack`, fără requeue), păstrat pentru analiză.
+
+![Coada upwatch.email.dead](screenshots/12-rabbitmq-dead-letter-queue.png)
