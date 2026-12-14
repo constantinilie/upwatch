@@ -10,5 +10,5 @@ class AlertsConfig(AppConfig):
 
         from . import receivers
 
-        events.subscription_changed.connect(receivers.on_subscription_changed, dispatch_uid="email.subscription_changed")
-        events.credit_pack_bought.connect(receivers.on_credit_pack_bought, dispatch_uid="email.credit_pack_bought")
+        events.connect(events.subscription_changed, receivers.on_subscription_changed, 2, "email.subscription_changed")
+        events.connect(events.credit_pack_bought, receivers.on_credit_pack_bought, 2, "email.credit_pack_bought")

@@ -69,6 +69,19 @@ class BillingEventTests(TestCase):
         self.assertIn("Pro Plus", [plan["name"] for plan in self.service.plan_catalog()])
         self.assertEqual(mail.outbox, [])
 
+    def test_listeners_run_in_priority_order_not_connect_order(self):
+        calls = []
+        for name, priority in [("late", 9), ("early", 0)]:
+            events.connect(events.plan_updated, lambda name=name, **kw: calls.append(name), priority, f"test.{name}")
+            self.addCleanup(events.disconnect, events.plan_updated, f"test.{name}")
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.service.plan_update(self.pro, {"name": "Pro Plus"})
+
+        self.assertEqual(calls, ["early", "late"])
+        uids = [uid for _, uid, _ in events._listeners[events.plan_updated]]
+        self.assertEqual(uids, ["test.early", "cache.plan_updated", "test.late"])
+
     def test_a_failing_listener_does_not_stop_the_others(self):
         def broken(**kwargs):
             raise RuntimeError("boom")

@@ -21,8 +21,9 @@ class ProjectConfig(AppConfig):
 
         from . import receivers
 
-        events.subscription_changed.connect(receivers.on_subscription_changed, dispatch_uid="cache.subscription_changed")
-        events.plan_updated.connect(receivers.on_plan_updated, dispatch_uid="cache.plan_updated")
+        # Priority 1: the cache is cleared before the email (priority 2) goes out.
+        events.connect(events.subscription_changed, receivers.on_subscription_changed, 1, "cache.subscription_changed")
+        events.connect(events.plan_updated, receivers.on_plan_updated, 1, "cache.plan_updated")
 
         # The check engine starts with the server, so monitors are checked without a second command.
         from monitoring.scheduler import is_serving_process, start_in_background
