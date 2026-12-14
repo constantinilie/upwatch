@@ -13,9 +13,129 @@ Ce poate face un client depinde de **planul** lui (Free / Pro / Business). Fieca
 Când creditele se termină, verificările se opresc până la luna următoare sau până la cumpărarea unui pachet de credite.
 Plata este simulată.
 
+- [Ghid de evaluare (grila PPAW)](#ghid-de-evaluare-grila-ppaw)
 - [Proiectare](#proiectare)
 - [Implementare](#implementare)
 - [Utilizare](#utilizare)
+
+---
+
+## Ghid de evaluare (grila PPAW)
+
+Fiecare criteriu din *Grila de evaluare a aplicației practice 2026–2027* și unde se găsește în proiect.
+Linkurile duc direct la fișierul și linia din cod. Detaliile sunt în secțiunile de mai jos.
+
+| # | Criteriu din grilă | Punctaj | Ce am implementat | Unde în cod |
+|:-:|---|:-:|---|---|
+| – | Oficiu | 1.0 p | – | – |
+| 1 | Secțiune de admin (MVC sau API) cu CRUD pe 2 entități, D logic sau fizic, cel puțin o entitate cu cheie străină | 2.0 p | Back office **MVC** pentru staff. **Plan**: listă, detalii, adăugare, editare, dezactivare (ștergere logică). **Monitor**: listă, detalii, adăugare, editare, ștergere logică. Monitorul are cheie străină către client (`user`). În plus: Feature-uri, Pachete de credite, Abonamente, Facturi | [backoffice/views.py](backoffice/views.py#L81), [backoffice/urls.py](backoffice/urls.py), [monitoring/models.py](monitoring/models.py#L26) |
+| 2 | Secțiune utilizator care afișează planurile și controalele funcționalității principale (cu API) | 1.0 p | Panou client **React**, care folosește doar API-ul REST: Planuri (alegere plan), Monitoare (funcționalitatea principală), Credite, Alerte | [frontend/src/features/](frontend/src/features), [api/plans/views.py](api/plans/views.py#L23), [api/monitors/views.py](api/monitors/views.py#L44) |
+| 3 | Utilizare ORM | 1.0 p | Django ORM, **Code First**: 17 modele, migrări, constrângeri în baza de date (CHECK, UNIQUE, FK) | [monitoring/models.py](monitoring/models.py), [billing/models.py](billing/models.py), `*/migrations/` |
+| 4 | Utilizarea nivelului Services | 1.0 p | Controller → **Service** → Repository. Controllerele (API și MVC) nu accesează direct ORM-ul | `*/services.py`, `*/repository.py`, [config/container.py](config/container.py#L31) |
+| 5 | Logică de business în Services, folosită de pagina principală | 2.0 p | Planuri cu limite și funcționalități, **credite** consumate la fiecare verificare, reguli de **downgrade**, motorul de verificări cu incidente și alerte. Pagina principală (Monitoare) arată soldul, costul estimat și limitele planului | [billing/services.py](billing/services.py#L145), [credits/services.py](credits/services.py#L44), [monitoring/services.py](monitoring/services.py#L226) |
+| 6 | Complexitate: cache, loguri, dependency injection, ștergere logică | 1.0 p | `CacheService` (cache pe disc), `LOGGING` cu fișier rotit zilnic și alerte pe Slack, containerul `dependency-injector`, `Monitor.is_deleted` | [config/cache.py](config/cache.py#L18), [config/settings.py](config/settings.py#L234), [config/container.py](config/container.py#L31), [monitoring/repository.py](monitoring/repository.py#L79) |
+| 7 | Documentație | 1.0 p | Acest README, cu structura cerută: Proiectare, Implementare, Utilizare | [Proiectare](#proiectare) · [Implementare](#implementare) · [Utilizare](#utilizare) |
+| ★ | **Bonus:** o operație din Services publică un eveniment preluat de minim 2 consumatori independenți | 1.0 p | `BillingService.subscription_create` / `subscription_cancel` publică `subscription_changed`. **Consumatorul 1** golește cache-ul, **consumatorul 2** trimite email clientului | [billing/events.py](billing/events.py#L23), [config/receivers.py](config/receivers.py), [alerts/receivers.py](alerts/receivers.py), [billing/tests.py](billing/tests.py) |
+| | | **10.0 p** | | |
+
+### Verificare rapidă (aproximativ 5 minute)
+
+1. Rulați `start.bat` (PostgreSQL trebuie să fie pornit; instalarea completă e la [Instalare pentru programator](#instalare-pentru-programator)).
+2. **Admin (criteriul 1):** deschideți `http://localhost:8000/backoffice/` cu contul de staff creat cu `createsuperuser`. Intrați la *Planuri* și *Monitoare*.
+3. **Client (criteriile 2 și 5):** deschideți `http://localhost:5173` și intrați cu `ana@upwatch.test` / `UpWatch123!`, un cont de test din `seed` pe planul Pro.
+4. **Bonus:** în panoul clientului, la *Planuri*, alegeți alt plan. În `logs/upwatch.log` apar abonamentul nou și emailul trimis de al doilea consumator.
+5. **Teste:** `.venv\Scripts\python.exe manage.py test` (9 teste, printre care cele 4 pentru evenimente).
+
+### 1. Secțiunea de admin: CRUD pe Plan și Monitor
+
+| Planuri: listă, cu acțiunile Detalii / Editează | Monitoare: listă cu filtre, proprietarul este cheia străină |
+|:-:|:-:|
+| ![Back office – planuri](docs/screenshots/01-backoffice-plans.png) | ![Back office – monitoare](docs/screenshots/02-backoffice-monitors.png) |
+
+| Operație | Plan | Monitor (FK `user` → `User`) |
+|---|---|---|
+| **C**reate | `/backoffice/plans/new/` | `/backoffice/monitors/new/` |
+| **R**ead | `/backoffice/plans/`, `/backoffice/plans/<id>/` | `/backoffice/monitors/`, `/backoffice/monitors/<id>/` |
+| **U**pdate | `/backoffice/plans/<id>/edit/` | `/backoffice/monitors/<id>/edit/` |
+| **D**elete (logic) | câmpul *Activ (apare în ofertă)* debifat din editare. Regulă: nu se poate dezactiva un plan cu abonamente active | `/backoffice/monitors/<id>/delete/` setează `is_deleted` + `deleted_at` |
+
+Ștergerea logică a monitorului păstrează istoricul (incidente, verificări), pentru că acestea fac referire la monitor ([monitoring/services.py](monitoring/services.py#L155)):
+
+```python
+def monitor_delete(self, monitor):
+    if monitor.is_deleted:
+        raise ValidationError(f"Monitorul „{monitor.name}” este deja șters.")
+    monitor = self.repository.soft_delete(monitor)
+```
+
+### 2. Secțiunea utilizator (React + API)
+
+| Planuri: `GET /api/v1/plans/`, `POST /api/v1/plans/<id>/subscribe/` | Monitoare, pagina principală: `GET /api/v1/monitors/` |
+|:-:|:-:|
+| ![Panou client – planuri](docs/screenshots/04-client-plans.png) | ![Panou client – monitoare](docs/screenshots/05-client-monitors.png) |
+
+### 3–5. ORM, nivelul Services și logica de business
+
+Fiecare cerere trece prin aceleași trei straturi, iar serviciile primesc dependențele prin containerul DI:
+
+```
+API (DRF) / Back office (MVC)  →  *Service (reguli de business)  →  *Repository (singurul acces la ORM)  →  PostgreSQL
+```
+
+Exemplu de regulă de business, la schimbarea planului ([billing/services.py](billing/services.py#L145)):
+
+```python
+monitor_count = self.monitor_repository.count_by_user(user)
+if monitor_count > plan.max_monitors:
+    raise ValidationError(
+        f"Planul {plan.name} permite cel mult {plan.max_monitors} monitoare, iar clientul are {monitor_count}. ..."
+    )
+```
+
+Pagina principală și formularul de monitor folosesc operațiile acestui nivel. Soldul de credite vine din
+`CreditService.balance`, costul lunar estimat din `MonitorService.estimated_monthly_credits`, iar minimul de
+interval din planul clientului:
+
+| Formularul de monitor: minimul planului și costul estimat | Credite: sold, pachete, istoric |
+|:-:|:-:|
+| ![Monitor nou](docs/screenshots/06-client-new-monitor.png) | ![Credite](docs/screenshots/07-client-credits.png) |
+
+### 6. Complexitate
+
+| Cerință | Pe scurt | Detalii |
+|---|---|---|
+| Cache | Catalogul de planuri, abonamentul activ și soldul de credite, cu `get_or_set` | [Cerințe de complexitate](#cerințe-de-complexitate) |
+| Loguri | Consolă + `logs/upwatch.log` (rotit zilnic, 14 zile), CRITICAL trimis pe Slack | [config/settings.py](config/settings.py#L234) |
+| Dependency injection | `dependency-injector`: repository-uri Singleton, servicii Factory, `@inject` în controllere | [config/container.py](config/container.py#L31) |
+| Ștergere logică | `Monitor.is_deleted` / `deleted_at`. Pentru comparație, `StatusPage` folosește ștergere fizică | [monitoring/repository.py](monitoring/repository.py#L79) |
+
+### ★ Bonus: evenimente cu doi consumatori independenți
+
+```mermaid
+flowchart LR
+    BS["BillingService<br/>subscription_create / cancel"] -- "publish() după commit" --> EV(("subscription_changed<br/>(Django signal)"))
+    EV --> C1["Consumator 1: cache<br/>config/receivers.py"]
+    EV --> C2["Consumator 2: email<br/>alerts/receivers.py"]
+```
+
+Serviciul doar publică evenimentul ([billing/events.py](billing/events.py#L23)) și nu știe cine îl ascultă.
+Evenimentul pleacă după commit, iar un consumator care cade nu îl oprește pe celălalt:
+
+```python
+def publish(signal, sender, **payload):
+    def send():
+        for receiver, result in signal.send_robust(sender=sender, **payload):
+            if isinstance(result, Exception):
+                logger.error("Listener %s failed", receiver.__qualname__, exc_info=result)
+    transaction.on_commit(send)
+```
+
+Rezultatul în `logs/upwatch.log`, după schimbarea planului:
+
+```
+INFO billing.services: Subscription 6: ana@upwatch.test -> pro (monthly)
+INFO alerts.receivers: Email sent to ana@upwatch.test: [UpWatch] Planul tău este acum Pro
+```
 
 ---
 
