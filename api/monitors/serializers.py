@@ -5,6 +5,7 @@ from credits.services import CreditService
 from monitoring.models import CheckResult, Incident, Monitor
 
 MAX_REQUEST_HEADERS = 20
+MAX_TIMEOUT_SEC = 30  # checks run one after another, so one slow monitor delays everyone's checks
 
 
 class MonitorSummarySerializer(serializers.ModelSerializer):
@@ -122,6 +123,7 @@ class MonitorSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "is_active", "status", "last_checked_at", "last_status_change_at", "created_at", "updated_at",
         ]
+        extra_kwargs = {"timeout_sec": {"min_value": 1, "max_value": MAX_TIMEOUT_SEC}}
 
     def to_representation(self, monitor):
         data = super().to_representation(monitor)
@@ -135,7 +137,8 @@ class MonitorSerializer(serializers.ModelSerializer):
         if len(headers) > MAX_REQUEST_HEADERS:
             raise serializers.ValidationError(f"Cel mult {MAX_REQUEST_HEADERS} headere.")
         for name, value in headers.items():
-            if not isinstance(value, str) or not name.strip() or any(c in name + value for c in "\r\n"):
+            # HTTP headers are ASCII: "ș" in a value used to crash the check instead of being refused here
+            if not isinstance(value, str) or not name.strip() or not (name + value).isascii() or any(c in name + value for c in "\r\n"):
                 raise serializers.ValidationError(f"Headerul „{name}” nu este valid.")
         return headers
 

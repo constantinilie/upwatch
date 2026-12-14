@@ -39,7 +39,7 @@ class HttpChecker:
                 body = response.read(MAX_BODY_BYTES) if monitor.monitor_type == "keyword" else b""
         except urllib.error.HTTPError as error:  # 4xx / 5xx: the server answered, so we know the code
             status_code, body = error.code, b""
-        except (urllib.error.URLError, TimeoutError, OSError) as error:
+        except Exception as error:  # any failure (network, bad header, malformed reply) means down, never a crash
             reason = getattr(error, "reason", error)
             return CheckOutcome(is_up=False, error_message=str(reason)[:500] or "Conexiune eșuată")
         elapsed_ms = int((time.monotonic() - started) * 1000)

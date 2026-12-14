@@ -233,7 +233,11 @@ class CheckService:
             if subscription is None:
                 summary["skipped_no_plan"] += len(monitors)
                 continue
-            checked, skipped = self._run_for_client(user, subscription.plan, monitors)
+            try:
+                checked, skipped = self._run_for_client(user, subscription.plan, monitors)
+            except Exception:  # one client's failure (rolled back) must not stop the checks of the others
+                logger.exception("Check run failed for %s", user.email)
+                continue
             summary["checked"] += checked
             summary["skipped_no_credits"] += skipped
         logger.info("Check run: %s", summary)
