@@ -21,10 +21,14 @@ if not exist "frontend\node_modules" (
     popd
 )
 
+echo Pornesc RabbitMQ (Docker)...
+docker start rabbitmq >nul 2>&1 || echo RabbitMQ nu a pornit: emailurile raman in coada pana porneste. Vezi README.
+
 echo Aplic migrarile bazei de date...
 .venv\Scripts\python.exe manage.py migrate --noinput || (echo Baza de date nu raspunde. Porneste PostgreSQL. & pause & exit /b 1)
 
 start "UpWatch API + verificari (:8000)" cmd /k .venv\Scripts\python.exe manage.py runserver
+start "UpWatch worker email" cmd /k .venv\Scripts\python.exe manage.py email_worker
 start "UpWatch panou client (:5173)" /d frontend cmd /k npm run dev
 start "Site demo (:8765)" cmd /k .venv\Scripts\python.exe demo\demo_site.py
 
@@ -38,6 +42,7 @@ echo  UpWatch pornit
 echo    Panou client : http://localhost:5173
 echo    Back office  : http://localhost:8000/backoffice/
 echo    Site demo    : http://127.0.0.1:8765/
+echo    RabbitMQ     : http://localhost:15672  (guest / guest)
 echo.
 echo  Monitorul de adaugat in contul de prezentare:
 echo    Nume              : Magazin demo

@@ -203,6 +203,9 @@ SIMPLE_JWT = {
 DEFAULT_FROM_EMAIL = env("DEFAULT_FROM_EMAIL", default="UpWatch <alerts@upwatch.local>")
 FRONTEND_URL = env("FRONTEND_URL", default="http://localhost:5173").rstrip("/")
 
+# Message broker (Lab 13): client emails go through a RabbitMQ queue and `email_worker` sends them.
+RABBITMQ_URL = env("RABBITMQ_URL", default="amqp://guest:guest@localhost:5672/")
+
 
 # Check engine: `runserver` runs the checks in a background thread every CHECK_INTERVAL_SEC seconds.
 # Set RUN_CHECKS_WITH_SERVER=False when `run_checks --loop` runs as its own service (production),

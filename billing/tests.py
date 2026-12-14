@@ -1,12 +1,14 @@
 """Billing events: each service operation publishes its event and both listeners react on their own."""
-import threading
 from decimal import Decimal
+from unittest import mock
 
 from django.apps import apps
 from django.core import mail
 from django.test import TestCase, override_settings
 
 from accounts.models import User
+from alerts.commands import SendConfirmationEmail, handle_send_confirmation_email
+from config.messaging import EMAIL_QUEUE
 from credits.models import CreditPack
 
 from . import events
@@ -23,16 +25,18 @@ def _plan(code, price, credits=1000):
     )
 
 
-def _wait_for_emails():
-    """The email listener sends on its own thread."""
-    for thread in threading.enumerate():
-        if thread.name == "upwatch-email":
-            thread.join(5)
+def _run_worker_now(queue, command):
+    """Stands in for RabbitMQ + email_worker: handles the queued command right away."""
+    assert queue == EMAIL_QUEUE and isinstance(command, SendConfirmationEmail)
+    handle_send_confirmation_email(command)
 
 
 @override_settings(CACHES=LOCMEM_CACHE)
 class BillingEventTests(TestCase):
     def setUp(self):
+        patcher = mock.patch("alerts.receivers.send_command", side_effect=_run_worker_now)
+        self.send_command = patcher.start()
+        self.addCleanup(patcher.stop)
         self.service = apps.get_app_config("config").container.billing_service()
         self.free, self.pro = _plan("free", "0"), _plan("pro", "9")
         self.user = User.objects.create_user(email="ana@upwatch.test", password="x")
@@ -43,7 +47,6 @@ class BillingEventTests(TestCase):
 
         with self.captureOnCommitCallbacks(execute=True):
             self.service.subscription_create(self.user, self.pro, BillingCycle.MONTHLY)
-        _wait_for_emails()
 
         self.assertEqual(self.service.active_subscription_for_user(self.user).plan, self.pro)
         self.assertEqual([m.subject for m in mail.outbox], ["[UpWatch] Planul tău este acum Pro"])
@@ -54,7 +57,6 @@ class BillingEventTests(TestCase):
 
         with self.captureOnCommitCallbacks(execute=True):
             invoice = self.service.buy_credit_pack(self.user, pack)
-        _wait_for_emails()
 
         self.assertEqual(len(mail.outbox), 1)
         self.assertIn(invoice.number, mail.outbox[0].subject)
@@ -64,7 +66,6 @@ class BillingEventTests(TestCase):
 
         with self.captureOnCommitCallbacks(execute=True):
             self.service.plan_update(self.pro, {"name": "Pro Plus"})
-        _wait_for_emails()
 
         self.assertIn("Pro Plus", [plan["name"] for plan in self.service.plan_catalog()])
         self.assertEqual(mail.outbox, [])
@@ -92,7 +93,6 @@ class BillingEventTests(TestCase):
 
         with self.assertLogs("billing.events", "ERROR"), self.captureOnCommitCallbacks(execute=True):
             self.service.subscription_create(self.user, self.pro, BillingCycle.MONTHLY)
-        _wait_for_emails()
 
         self.assertEqual(self.service.active_subscription_for_user(self.user).plan, self.pro)
         self.assertEqual(len(mail.outbox), 1)

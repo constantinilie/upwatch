@@ -1,28 +1,19 @@
 """Email listener: tells the client by email about changes to their subscription and purchases.
 
 Consumer 2 of the billing events (billing/events.py); the cache listener (config/receivers.py) is independent.
-The mail goes out on another thread, so a slow mail server never holds up the request.
+It does not send the mail itself: it puts a SendConfirmationEmail command on the RabbitMQ queue and the
+email_worker process sends it, so a slow mail server never holds up the request.
 Connected in alerts.apps.AlertsConfig.ready().
 """
-import logging
-import threading
-
 from django.conf import settings
-from django.core.mail import send_mail
 
-logger = logging.getLogger(__name__)
+from config.messaging import EMAIL_QUEUE, send_command
+
+from .commands import SendConfirmationEmail
 
 
-def _send_in_background(to, subject, text):
-    def send():
-        try:
-            send_mail(subject, text, settings.DEFAULT_FROM_EMAIL, [to], fail_silently=False)
-            logger.info("Email sent to %s: %s", to, subject)
-        except Exception:
-            logger.exception("Email to %s could not be sent: %s", to, subject)
-
-    # Not a daemon thread: a one-off command that exits right after still gets the mail out.
-    threading.Thread(target=send, name="upwatch-email").start()
+def _queue_email(to, subject, text):
+    send_command(EMAIL_QUEUE, SendConfirmationEmail(email=to, subject=subject, text=text))
 
 
 def on_subscription_changed(sender, user, subscription, action, **kwargs):
@@ -42,7 +33,7 @@ def on_subscription_changed(sender, user, subscription, action, **kwargs):
             f"verificate la minim {plan.min_check_interval_sec} secunde.\n"
             f"Panoul tău: {settings.FRONTEND_URL}/monitors"
         )
-    _send_in_background(user.email, subject, text)
+    _queue_email(user.email, subject, text)
 
 
 def on_credit_pack_bought(sender, user, pack, invoice, **kwargs):
@@ -52,4 +43,4 @@ def on_credit_pack_bought(sender, user, pack, invoice, **kwargs):
         f"Factura: {invoice.number} (plătită). Creditele au fost adăugate în sold.\n"
         f"Istoricul creditelor: {settings.FRONTEND_URL}/credits"
     )
-    _send_in_background(user.email, subject, text)
+    _queue_email(user.email, subject, text)
