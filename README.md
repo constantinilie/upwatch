@@ -149,10 +149,16 @@ costul estimat în credite.
   `ExpressionWrapper`.
 - **Numerotarea facturilor**: `INV-<an>-<număr>`, continuă de la ultima factură din anul respectiv.
 - **Constrângeri în baza de date**: de exemplu, o factură are exact unul dintre abonament și pachet de credite,
-  iar timeout-ul unui monitor e mai mic decât intervalul.
+  iar timeout-ul unui monitor e mai mic decât intervalul (API-ul acceptă 1–30 s, ca un site lent să nu
+  întârzie verificările celorlalți clienți).
+- **Motor de verificări rezistent la erori**: orice eroare a unui monitor (rețea, header invalid, răspuns
+  stricat) îl marchează „down”; dacă verificările unui client cad, se face rollback doar pentru el, iar
+  ceilalți sunt verificați în continuare.
+- **Protecții**: login limitat la 10 încercări pe minut per IP și cont nou la 10 pe oră (throttling DRF);
+  pagina de test `/test-db/` e vizibilă doar pentru staff.
 - **Căutarea clienților** în formularele back office-ului (`/backoffice/clients/search/`): sugestii pe măsură
   ce scrii, cel mult 10 rezultate, în loc de o listă cu toți clienții.
-- **Paginare** în toate listele back office-ului (25 pe pagină) și în API-ul de monitoare (10 pe pagină).
+- **Paginare** în toate listele back office-ului (25 pe pagină) și în API-ul de monitoare (12 pe pagină).
 
 ---
 
@@ -235,6 +241,8 @@ Comenzi utile:
 - **Abonamente**: atribuirea unui plan unui client (cu toate regulile de business) și anulare.
 - **Facturi**: marcare ca plătită sau eșuată.
 - **Monitoare**: CRUD complet, inclusiv ștergere logică. **Incidente**: doar vizualizare.
+- **Test bază de date** (`http://localhost:8000/test-db/`, tot cu cont staff): conexiunea la PostgreSQL,
+  planurile și monitoarele.
 - **Pagini de status**: publicare și ștergere fizică. **Audit**: jurnalul de acțiuni.
 
 **API** (`/api/v1/`, autentificare `Authorization: Bearer <access>`):
