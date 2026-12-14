@@ -32,7 +32,10 @@ class Command(BaseCommand):
         def on_message(ch, method, properties, body):
             try:
                 command = SendConfirmationEmail(**json.loads(body))
-                logger.info("Procesez %s pentru %s: %s", properties.message_id, command.email, command.subject)
+                logger.info(
+                    "Procesez %s pentru %s: %s%s", properties.message_id, command.email, command.subject,
+                    " (relivrat)" if method.redelivered else "",  # shows experiment 3: an unacked message comes back
+                )
                 time.sleep(delay)
                 handle_send_confirmation_email(command)
             except Exception:
